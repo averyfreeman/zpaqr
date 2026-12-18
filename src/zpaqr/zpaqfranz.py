@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -63,6 +64,22 @@ def has_warning(text: str) -> bool:
 
 def sftp_unsupported(text: str) -> bool:
     return "not supported" in text.lower() and "protocol" in text.lower()
+
+
+def library_env(lib_dir: str | None) -> dict[str, str] | None:
+    """Environment that makes a vendored libcurl findable by ``dlopen``.
+
+    zpaqfranz loads libcurl at run time, so SFTP requires a SFTP-capable libcurl
+    on the dynamic loader path.  Prepends ``lib_dir`` to ``DYLD_LIBRARY_PATH``
+    (macOS) or ``LD_LIBRARY_PATH`` (Linux).
+    """
+    if not lib_dir:
+        return None
+    env = dict(os.environ)
+    var = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+    existing = env.get(var)
+    env[var] = os.pathsep.join([lib_dir, existing]) if existing else lib_dir
+    return env
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +161,8 @@ class Zpaqfranz:
         binary: str = "zpaqfranz",
         *,
         runner: Runner | None = None,
+        lib_dir: str | os.PathLike[str] | None = None,
+        env: dict[str, str] | None = None,
     ) -> None:
         resolved = binary if os.path.isabs(binary) else which(binary)
         if not resolved or not os.path.isfile(resolved):
@@ -153,6 +172,8 @@ class Zpaqfranz:
             )
         self.binary = resolved
         self._runner = runner or default_runner
+        self.lib_dir = str(lib_dir) if lib_dir else None
+        self._env = env if env is not None else library_env(self.lib_dir)
 
     # -- internals ---------------------------------------------------------
 
@@ -165,7 +186,7 @@ class Zpaqfranz:
         timeout: float | None = None,
     ) -> CommandResult:
         argv = [self.binary, *args]
-        result = self._runner(argv, cwd=cwd, timeout=timeout)
+        result = self._runner(argv, cwd=cwd, timeout=timeout, env=self._env)
         if not check:
             return result
         # Scan text markers first so that logical failures are typed as
@@ -281,6 +302,16 @@ class Zpaqfranz:
         if bandwidth:
             args += ["-bandwidth", bandwidth]
         return args
+
+    def sftp_available(self) -> bool:
+        """Probe whether the loaded libcurl supports SFTP (fast, local)."""
+        try:
+            self._sftp("ls", ["/"], {"host": "127.0.0.1", "user": "probe", "port": 1})
+        except SftpUnsupportedError:
+            return False
+        except (ArchiveError, CommandError):
+            return True  # the transport ran; only the connection failed
+        return True
 
     def sftp_ls(self, remote_path: str, **conn: object) -> list[str]:
         result = self._sftp("ls", [remote_path], conn)

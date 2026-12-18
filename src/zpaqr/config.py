@@ -26,6 +26,9 @@ class AppConfig:
     data_dir: str = "./staging"
     state_db: str = "./run/zpaqr.db"
     zpaqfranz_path: str = "zpaqfranz"
+    # Directory holding the vendored SFTP-capable libcurl (dist/<target>/lib).
+    # When empty, the built bundle for the current platform is auto-detected.
+    lib_dir: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,7 @@ from pathlib import Path
 from . import __version__
 from .config import Config, resolve_secret
 from .errors import ZpaqrError
+from .platform import default_binary, default_lib_dir
 from .zpaqfranz import Zpaqfranz
 
 PROG = "zpaqr"
@@ -29,6 +30,11 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
         "--key-ref",
         default=None,
         help="secret reference for the archive key, e.g. env:ZPAQR_PASSPHRASE",
+    )
+    parser.add_argument(
+        "--lib-dir",
+        default=None,
+        help="directory with the vendored SFTP libcurl (auto-detected by default)",
     )
 
 
@@ -102,15 +108,26 @@ def _key(args: argparse.Namespace) -> str | None:
 
 
 def _engine(args: argparse.Namespace) -> Zpaqfranz:
-    return Zpaqfranz(args.zpaqfranz)
+    binary = args.zpaqfranz
+    if binary == "zpaqfranz":
+        built = default_binary()
+        if built is not None:
+            binary = str(built)
+    lib_dir = getattr(args, "lib_dir", None)
+    if lib_dir is None:
+        detected = default_lib_dir()
+        lib_dir = str(detected) if detected is not None else None
+    return Zpaqfranz(binary, lib_dir=lib_dir)
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     print(f"{PROG} {__version__}")
     print(f"python: {sys.version.split()[0]} ({sys.executable})")
     try:
-        engine = Zpaqfranz(args.zpaqfranz)
+        engine = _engine(args)
         print(f"zpaqfranz: {engine.version()} ({engine.binary})")
+        print(f"libcurl dir: {engine.lib_dir or '(system)'}")
+        print(f"sftp: {'available' if engine.sftp_available() else 'unavailable'}")
     except ZpaqrError as exc:
         print(f"zpaqfranz: ERROR — {exc}")
         return 1

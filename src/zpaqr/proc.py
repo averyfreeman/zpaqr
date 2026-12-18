@@ -52,6 +52,7 @@ class Runner(Protocol):
         *,
         cwd: str | None = ...,
         timeout: float | None = ...,
+        env: dict[str, str] | None = ...,
     ) -> CommandResult: ...
 
 
@@ -60,6 +61,7 @@ def default_runner(
     *,
     cwd: str | None = None,
     timeout: float | None = None,
+    env: dict[str, str] | None = None,
 ) -> CommandResult:
     """Run ``argv`` without a shell and capture UTF-8 output."""
     start = time.monotonic()
@@ -67,6 +69,7 @@ def default_runner(
         list(argv),
         cwd=cwd,
         timeout=timeout,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -88,9 +91,10 @@ def run(
     cwd: str | None = None,
     timeout: float | None = None,
     check: bool = True,
+    env: dict[str, str] | None = None,
 ) -> CommandResult:
     """Run ``argv`` with :func:`default_runner`, optionally raising on failure."""
-    result = default_runner(argv, cwd=cwd, timeout=timeout)
+    result = default_runner(argv, cwd=cwd, timeout=timeout, env=env)
     if check and not result.ok:
         raise CommandError(result)
     return result
