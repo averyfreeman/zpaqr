@@ -1,0 +1,73 @@
+# ---------------------------------------------------------------------------
+# zpaqr — ignore sensitive resources and build artifacts
+# ---------------------------------------------------------------------------
+
+# Secrets: SSH keys, configs, passphrases, tokens, env files
+secrets/
+credentials/
+private/
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+id_ecdsa
+id_ecdsa.pub
+known_hosts
+known_hosts.old
+authorized_keys
+ssh_config
+*.ppk
+*passphrase*
+*secret*
+.env
+.env.*
+*.token
+*.credential*
+
+# Local zpaq staging / archives (never commit backup data)
+staging/
+archives/
+*.zpaq
+*.zpaq.*
+*.zpaq.tmp
+*.zpaq.idx
+
+# Runtime state, logs, temp
+run/
+tmp/
+*.log
+*.pid
+*.sock
+
+# Python / uv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.test
+*.out
+coverage.*
+htmlcov/
+
+# (uv.lock is intentionally committed)
+
+# Code intelligence / local tooling
+.tokensave/
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
