@@ -130,9 +130,10 @@ finds, `zpaqr` builds its own binary and bundles a SFTP-capable libcurl:
 
 - **C — build from source:** `build/build.py` compiles the pinned
   `zpaqfranz.cpp` (`-DSFTP -DNOJIT`) for each target.
-- **D — vendor libcurl:** conda-forge's libcurl (built with `libssh2`) plus its
-  dependency closure is resolved with `micromamba --download-only`, trimmed to
-  the closure, and verified.
+- **D — vendor libcurl:** a **minimal libcurl is built from source** (SFTP via
+  `libssh2`; TLS, libpsl, nghttp2, GSSAPI, zlib, brotli, zstd disabled) against
+  conda-forge's `libssh2`, then the runtime closure (`libssh2`, `libcrypto`,
+  `libz`) is vendored and verified. This avoids libpsl→ICU (~32 MiB).
 
 Targets: **`aarch64-darwin`** (native clang) and **`x86_64-linux-gnu`**
 (`zig c++`). Each produces `dist/<target>/{bin/zpaqfranz,lib/,manifest.json}`.
@@ -386,11 +387,14 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
       auto-detection (`zpaqr.platform`); CLI `--lib-dir`.
 - [x] `python -m zpaqr doctor` reports binary, libcurl dir, and SFTP availability.
 - [x] `docs/BUILD.md`.
+- [x] Slim the bundle: build libcurl from source, minimal features → **~7 MiB**
+      (was ~46 MiB); only `libcrypto` (~5 MiB) remains, the crypto libssh2 needs.
 - **Verified:** the `aarch64-darwin` bundle runs and performs SFTP against
-  rsync.net with no system libcurl; the `x86_64-linux-gnu` binary is a stripped
-  ELF x86-64 with a verified closure (not executed — no emulator installed).
-- **Follow-ups:** slim the macOS bundle (drop `libpsl`/ICU, ~32 MiB); run the
-  Linux binary in CI.
+  rsync.net with no system libcurl and only 5 vendored libraries. The
+  `x86_64-linux-gnu` target is defined for native builds on the Linux hosts
+  where the program will be installed; it is **not built or run here**.
+- **Follow-ups:** build `libssh2` against mbedTLS to shrink `libcrypto`; add a
+  Linux CI job to build and smoke-test the Linux target.
 
 ### Phase 2 — Backup & restore orchestration
 - [ ] `src/zpaqr/backup.py`: run a job (archive → SFTP rsync → verify), per-run

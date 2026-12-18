@@ -39,6 +39,7 @@ archives/
 # Build artifacts: compiled binaries, vendored libs, package caches
 dist/
 build/.mamba/
+build/.curl/
 third_party/cache/
 *.o
 *.a
