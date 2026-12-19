@@ -100,9 +100,13 @@ def dashboard(
         f"<tbody>{history_body}</tbody></table>"
     )
 
-    servers = ", ".join(
-        f"{_e(name)} ({_e(server.transport)})" for name, server in config.servers.items()
-    )
+    server_links = []
+    for name, server in config.servers.items():
+        link = f"{_e(name)} ({_e(server.transport)})"
+        if server.zfs:
+            link += f' <a href="/zfs?server={_e(name)}">zfs</a>'
+        server_links.append(link)
+    servers = ", ".join(server_links)
     body = f"<h2>Jobs</h2>{jobs_table}{history_table}<p class='muted'>servers: {servers}</p>"
     refresh = 3 if any(s.state == "running" for s in statuses.values()) else 0
     return layout("Dashboard", body, refresh=refresh)
@@ -179,6 +183,40 @@ def ssh_page(plan: SshPlan) -> str:
         '<p><a href="/">back</a></p>'
     )
     return layout(".ssh sync", body)
+
+
+def zfs_page(
+    server_name: str,
+    *,
+    snapshots: Sequence[str] | None = None,
+    snapshot: str | None = None,
+    path: str = "",
+    entries: Sequence[object] | None = None,
+) -> str:
+    if snapshots is not None:
+        items = "".join(
+            f'<li><a href="/zfs?server={_e(server_name)}&snapshot={_e(name)}">{_e(name)}</a></li>'
+            for name in snapshots
+        )
+        body = f"<h2>ZFS snapshots on {_e(server_name)}</h2><ul>{items or '<li>none</li>'}</ul>"
+    else:
+        rows = []
+        for entry in entries or []:
+            child = f"{path}/{entry.name}" if path else entry.name
+            link = (
+                f'<a href="/zfs?server={_e(server_name)}&snapshot={_e(snapshot)}'
+                f'&path={_e(child)}">{_e(entry.name)}</a>'
+            )
+            kind = "d" if entry.mode.startswith("d") else "-"
+            rows.append(f"<tr><td>{kind}</td><td>{_human(entry.size)}</td><td>{link}</td></tr>")
+        table = "".join(rows) or "<tr><td colspan=3>empty</td></tr>"
+        body = (
+            f"<h2>ZFS {_e(snapshot)}: /{_e(path)}</h2>"
+            "<table><thead><tr><th></th><th>size</th><th>name</th></tr></thead>"
+            f"<tbody>{table}</tbody></table>"
+        )
+    body += '<p><a href="/">back</a></p>'
+    return layout("ZFS", body)
 
 
 def message_page(title: str, message: str, *, back: str = "/") -> str:

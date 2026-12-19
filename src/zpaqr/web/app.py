@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .. import zfs
 from ..backup import remote_dir
 from ..config import Config
 from ..errors import ZpaqrError
@@ -60,6 +61,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._job(query)
             elif parsed.path == "/ssh":
                 self._ssh(query)
+            elif parsed.path == "/zfs":
+                self._zfs(query)
             elif parsed.path == "/api/status":
                 payload = {name: status.state for name, status in self.runner.statuses().items()}
                 self._send(json.dumps(payload), content_type="application/json")
@@ -137,6 +140,22 @@ class Handler(BaseHTTPRequestHandler):
         server = self.config.server(name)
         plan = plan_ssh_sync(server, "~/.ssh", ".ssh")
         self._send(templates.ssh_page(plan))
+
+    def _zfs(self, query: dict[str, list[str]]) -> None:
+        name = (query.get("server") or [""])[0]
+        server = self.config.server(name)
+        if not zfs.available(server):
+            self._send(templates.message_page("ZFS", f"no ZFS snapshots on {server.name}"))
+            return
+        snapshot = (query.get("snapshot") or [None])[0]
+        path = (query.get("path") or [""])[0]
+        if snapshot:
+            entries = zfs.browse(server, snapshot, path)
+            self._send(
+                templates.zfs_page(server.name, snapshot=snapshot, path=path, entries=entries)
+            )
+        else:
+            self._send(templates.zfs_page(server.name, snapshots=zfs.snapshots(server)))
 
 
 def make_server(config: Config, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:

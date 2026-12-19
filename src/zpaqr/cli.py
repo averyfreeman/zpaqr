@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, zfs
 from .backup import archive_path, job_key, plan_backup, remote_dir, run_backup
 from .config import Config, resolve_secret
 from .errors import ZpaqrError
@@ -168,6 +168,13 @@ def _build_job_parsers(sub: argparse._SubParsersAction) -> None:
     _add_job(cleanup)
     cleanup.add_argument("--yes", action="store_true", help="confirm deletion")
     cleanup.set_defaults(func=_cmd_cleanup)
+
+    zfs_cmd = sub.add_parser("zfs", help="browse ZFS snapshots (read-only)")
+    zfs_cmd.add_argument("server", help="server name from the config")
+    zfs_cmd.add_argument("--config", default=DEFAULT_CONFIG)
+    zfs_cmd.add_argument("--snapshot", default=None, help="snapshot name")
+    zfs_cmd.add_argument("--path", default="", help="path inside the snapshot")
+    zfs_cmd.set_defaults(func=_cmd_zfs)
 
     serve = sub.add_parser("serve", help="run the web UI")
     serve.add_argument("--config", default=DEFAULT_CONFIG)
@@ -352,6 +359,22 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"archive test: OK ({local_size} B)")
     print(f"remote size: {remote_size} B ({'match' if match else 'MISMATCH'})")
     return 0 if match else 1
+
+
+def _cmd_zfs(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    server = config.server(args.server)
+    if not zfs.available(server):
+        print(f"no ZFS snapshots on {server.name}")
+        return 0
+    if not args.snapshot:
+        for name in zfs.snapshots(server):
+            print(name)
+        return 0
+    for entry in zfs.browse(server, args.snapshot, args.path):
+        kind = "d" if entry.mode.startswith("d") else "-"
+        print(f"{kind} {entry.size:>12}  {entry.name}")
+    return 0
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:

@@ -445,12 +445,17 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
 - **Follow-ups:** CSRF protection (currently localhost-only), a richer restore
   browser, and htmx for partial updates instead of full-page refresh.
 
-### Phase 5 — ZFS snapshot browser (ZFS-only)
-- [ ] Feature-detect `.zfs/snapshot` on connect; hide the menu when absent.
-- [ ] Read-only browse + selective download; guard against path traversal.
-- [ ] Clearly label snapshot names/timestamps.
-- **Done when:** the `daily_*` snapshots on user1234 are browsable and a file can
-  be downloaded, with the menu hidden on a non-ZFS test host.
+### Phase 5 — ZFS snapshot browser (ZFS-only) *(done, download pending)*
+- [x] `src/zpaqr/zfs.py`: feature-detect `.zfs/snapshot`, list snapshots, browse
+      read-only, strict path-traversal guard (normalized paths must stay under
+      the snapshot root).
+- [x] CLI `zpaqr zfs <server> [--snapshot S] [--path P]`.
+- [x] Web `/zfs?server=&snapshot=&path=` page; the dashboard shows a `zfs` link
+      only for servers marked `zfs = true`, and non-ZFS hosts render a notice.
+- **Verified live:** listed the 7 `daily_2026-12-*` snapshots on user1234 and
+  browsed the snapshot root and `home-sync/` inside a snapshot.
+- **Follow-ups:** selective download of a file from a snapshot (scp with the
+  snapshot path); human-friendly snapshot labels.
 
 ### Phase 6 — Scheduling, retention, packaging, docs
 - [ ] Scheduler + `packaging/launchd/com.avery.zpaqr.plist`.
