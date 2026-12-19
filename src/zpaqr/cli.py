@@ -11,15 +11,20 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
-from . import __version__, zfs
+from . import __version__, packaging, zfs
 from .backup import archive_path, job_key, plan_backup, remote_dir, run_backup
 from .config import Config, resolve_secret
 from .errors import ZpaqrError
 from .platform import default_binary, default_lib_dir
 from .restore import ensure_archive, list_files, list_versions, restore
+from .retention import prune
+from .runtime import build_engine, build_transport
+from .schedule import is_due, parse_schedule
 from .sshx import plan_ssh_sync, pull_ssh_files, push_ssh_files
+from .state import State
 from .stats import local_stats, remote_stats
 from .transport import make_transport
 from .zpaqfranz import Zpaqfranz
@@ -169,12 +174,29 @@ def _build_job_parsers(sub: argparse._SubParsersAction) -> None:
     cleanup.add_argument("--yes", action="store_true", help="confirm deletion")
     cleanup.set_defaults(func=_cmd_cleanup)
 
+    prune_cmd = sub.add_parser("prune", help="apply a job's retention policy")
+    _add_job(prune_cmd)
+    prune_cmd.add_argument("--dry-run", action="store_true", help="preview what would be kept")
+    prune_cmd.set_defaults(func=_cmd_prune)
+
+    run_due = sub.add_parser("run-due", help="run jobs whose schedule has come around")
+    run_due.add_argument("--config", default=DEFAULT_CONFIG)
+    run_due.add_argument("--dry-run", action="store_true", help="list due jobs, do nothing")
+    run_due.set_defaults(func=_cmd_run_due)
+
     zfs_cmd = sub.add_parser("zfs", help="browse ZFS snapshots (read-only)")
     zfs_cmd.add_argument("server", help="server name from the config")
     zfs_cmd.add_argument("--config", default=DEFAULT_CONFIG)
     zfs_cmd.add_argument("--snapshot", default=None, help="snapshot name")
     zfs_cmd.add_argument("--path", default="", help="path inside the snapshot")
     zfs_cmd.set_defaults(func=_cmd_zfs)
+
+    schedule = sub.add_parser("schedule", help="print a service definition for scheduled runs")
+    schedule.add_argument("--config", default=DEFAULT_CONFIG)
+    schedule.add_argument("--format", choices=["launchd", "systemd"], default="launchd")
+    schedule.add_argument("--python", default=None, help="interpreter (default: .venv/bin/python)")
+    schedule.add_argument("--interval-seconds", type=int, default=900)
+    schedule.set_defaults(func=_cmd_schedule)
 
     serve = sub.add_parser("serve", help="run the web UI")
     serve.add_argument("--config", default=DEFAULT_CONFIG)
@@ -359,6 +381,63 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"archive test: OK ({local_size} B)")
     print(f"remote size: {remote_size} B ({'match' if match else 'MISMATCH'})")
     return 0 if match else 1
+
+
+def _cmd_prune(args: argparse.Namespace) -> int:
+    config, _job, _server, engine, transport = _context(args)
+    result = prune(config, args.job, engine=engine, transport=transport, dry_run=args.dry_run)
+    if result.dry_run:
+        print(result.output.strip())
+        print(f"would keep {result.kept_versions} version(s) with spec {result.spec!r}")
+    else:
+        print(
+            f"pruned {result.job!r}: {result.kept_versions} version(s) kept, "
+            f"verified={result.verified}"
+        )
+    return 0
+
+
+def _cmd_run_due(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    now = datetime.now(UTC)
+    due: list[str] = []
+    with State(config.app.state_db) as state:
+        for name, job in config.jobs.items():
+            if not job.schedule:
+                continue
+            schedule = parse_schedule(job.schedule)
+            rows = state.history(name, limit=1)
+            last_run = datetime.fromisoformat(rows[0]["started"]) if rows else None
+            if not is_due(schedule, now=now, last_run=last_run):
+                continue
+            due.append(name)
+            if args.dry_run:
+                print(f"due: {name}")
+                continue
+            engine = build_engine(config)
+            transport = build_transport(config, config.server(job.server), engine)
+            result = run_backup(config, name, engine=engine, transport=transport)
+            print(f"ran {name}: {result.versions} version(s), verified={result.verified}")
+    if not due:
+        print("nothing due")
+    return 0
+
+
+def _cmd_schedule(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    if args.format == "launchd":
+        print(
+            packaging.launchd_plist(
+                config,
+                config_path=args.config,
+                python=args.python,
+                interval_seconds=args.interval_seconds,
+            )
+        )
+    else:
+        print(packaging.systemd_service(config, config_path=args.config, python=args.python))
+        print(packaging.systemd_timer(interval_minutes=max(1, args.interval_seconds // 60)))
+    return 0
 
 
 def _cmd_zfs(args: argparse.Namespace) -> int:

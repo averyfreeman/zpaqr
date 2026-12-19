@@ -457,14 +457,18 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
 - **Follow-ups:** selective download of a file from a snapshot (scp with the
   snapshot path); human-friendly snapshot labels.
 
-### Phase 6 — Scheduling, retention, packaging, docs
-- [ ] Scheduler + `packaging/launchd/com.avery.zpaqr.plist`.
-- [ ] Retention/pruning policy (e.g. `7d4w12m`) mapped to zpaqfranz version
-      pruning; dry-run mode.
-- [ ] `docs/ARCHITECTURE.md`, `CONFIG.md`, `OPERATIONS.md`, `README` usage.
-- [ ] Optional stretch: read-only mount (zpaqfuse / `zpaqfranz mount`), PyZpaq.
-- **Done when:** unattended daily backup runs, retention prunes, and docs let a
-  new operator restore without help.
+### Phase 6 — Scheduling, retention, packaging, docs *(done)*
+- [x] `src/zpaqr/schedule.py`: parse `daily HH:MM` / `weekly D HH:MM` / `hourly`
+      / `every Nh|Nm`; `is_due` against the last recorded run.
+- [x] `zpaqr run-due` (the scheduled entry point) and `zpaqr prune`
+      (retention via `zpaqfranz repack`, with `--dry-run`).
+- [x] `src/zpaqr/packaging.py` + `zpaqr schedule --format launchd|systemd`;
+      example units under `packaging/`.
+- [x] `docs/ARCHITECTURE.md`, `docs/CONFIG.md`, `docs/OPERATIONS.md`.
+- **Verified live:** `prune --dry-run` pulled the rsync.net archive and previewed
+  retention (`7d4w12my` → keep 1 of 1); `run-due --dry-run` reported the job
+  due; `schedule --format launchd` produced a plist with absolute paths.
+- **Stretch (not done):** read-only mount (zpaqfuse / `zpaqfranz mount`), PyZpaq.
 
 ---
 
@@ -496,6 +500,18 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
 6. **Distribution:** Homebrew tap, release binary, or source only?
 
 ---
+
+## 9a. Status
+
+Phases 0–6 are implemented and live-verified against rsync.net as of **v0.1.0**
+(the initial complete working prototype). Remaining follow-ups are tracked
+inline in each phase and summarised here:
+
+- web CSRF protection (the UI binds localhost only)
+- shrink `libcrypto` by building libssh2 against mbedTLS
+- `.ssh` include/exclude scoping
+- selective ZFS snapshot download
+- automated removal of test artifacts (the `cleanup` command exists)
 
 ## 10. Definition of done (whole project)
 

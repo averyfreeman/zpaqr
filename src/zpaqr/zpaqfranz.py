@@ -282,6 +282,35 @@ class Zpaqfranz:
         """Deep integrity test of ``archive`` (``zpaqfranz t``)."""
         return self._exec(["t", str(archive), *self._key_args(key)], timeout=timeout)
 
+    def repack(
+        self,
+        archive: str,
+        spec: str,
+        *,
+        to: str | None = None,
+        key: str | None = None,
+        test: bool = False,
+        force: bool = False,
+        reserve: int | None = None,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        """Keep only versions selected by ``spec`` (e.g. ``7d4w12my``).
+
+        ``test=True`` previews without writing; otherwise ``to`` receives the
+        pruned archive (use ``force=True`` to replace an existing ``to``).
+        """
+        args = ["repack", str(archive), str(spec)]
+        if to is not None:
+            args += ["-to", str(to)]
+        if test:
+            args += ["-test"]
+        if force:
+            args += ["-force"]
+        if reserve is not None:
+            args += ["-n", str(reserve)]
+        args += self._key_args(key)
+        return self._exec(args, timeout=timeout)
+
     # -- native SFTP (optional transport) ----------------------------------
 
     @staticmethod

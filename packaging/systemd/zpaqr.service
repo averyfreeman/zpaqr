@@ -1,0 +1,9 @@
+# Example systemd service. Replace /opt/zpaqr with the checkout path.
+[Unit]
+Description=zpaqr scheduled backups
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/zpaqr
+ExecStart=/opt/zpaqr/.venv/bin/python -m zpaqr run-due --config /opt/zpaqr/config/config.toml
