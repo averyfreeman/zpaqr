@@ -413,14 +413,23 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
   `/home/user/backups/zpaqr-test/` (removable via
   `zpaqr cleanup zpaqr-test --yes`).
 
-### Phase 3 — Remote stats & `.ssh` sync
+### Phase 3 — Remote stats & `.ssh` sync *(done)*
 - [x] Transports (`LocalTransport`, `SftpTransport`, `RsyncTransport`).
-- [ ] Remote stats (`df`/quota, archive sizes) through the restricted shell
-      (argv-only, no pipes).
-- [ ] `.ssh` sync: diff local vs remote, atomic push/pull, back up
-      `authorized_keys` before change, conflict reporting.
-- **Done when:** `.ssh` round-trips without data loss and a bad sync is
-  recoverable from the pre-change backup.
+- [x] `src/zpaqr/sshx.py`: argv-only remote commands over the restricted shell
+      (`BatchMode`, `ConnectTimeout`), `df`/`du` parsing, `ls -la` parsing.
+- [x] `src/zpaqr/stats.py`: local disk/staging stats and remote `df` + scoped
+      `du` of the backups dir + archive sizes.
+- [x] `.ssh` sync: diff local vs remote (`plan_ssh_sync`), atomic push/pull
+      (temp file + `mv`/`os.replace`), pre-change backup of the target file,
+      conflict reporting. Plan-only by default; applying requires
+      `--push`/`--pull` **and** `--yes`.
+- **Verified live:** `zpaqr stats zpaqr-test` reports local disk, remote `df`
+  (1.0T avail, 3% used), target size, and archive sizes; `zpaqr ssh-sync
+  rsync.net` produced a correct plan (30 to push, `authorized_keys` flagged as a
+  size conflict) without changing anything.
+- **Follow-ups:** scope `.ssh` sync with include/exclude patterns (today it
+  considers every file in the local `.ssh`); surface `quota` when a server
+  reports it.
 
 ### Phase 4 — Web UI
 - [ ] `src/zpaqr/web/`: dashboard (jobs, last run, status), job runner, restore

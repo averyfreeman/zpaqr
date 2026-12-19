@@ -19,6 +19,8 @@ from .config import Config, resolve_secret
 from .errors import ZpaqrError
 from .platform import default_binary, default_lib_dir
 from .restore import ensure_archive, list_files, list_versions, restore
+from .sshx import plan_ssh_sync, pull_ssh_files, push_ssh_files
+from .stats import local_stats, remote_stats
 from .transport import make_transport
 from .zpaqfranz import Zpaqfranz
 
@@ -74,7 +76,27 @@ def build_parser() -> argparse.ArgumentParser:
 
     _build_archive_parser(sub)
     _build_job_parsers(sub)
+    _build_ops_parsers(sub)
     return parser
+
+
+def _build_ops_parsers(sub: argparse._SubParsersAction) -> None:
+    stats = sub.add_parser("stats", help="local and remote filesystem statistics")
+    stats.add_argument("job", nargs="?", default=None, help="job name (for remote stats)")
+    stats.add_argument("--server", default=None, help="server name (instead of a job)")
+    stats.add_argument("--config", default=DEFAULT_CONFIG)
+    _add_engine_opts(stats)
+    stats.set_defaults(func=_cmd_stats)
+
+    ssh_sync = sub.add_parser("ssh-sync", help="plan or apply a .ssh sync with a server")
+    ssh_sync.add_argument("server", help="server name from the config")
+    ssh_sync.add_argument("--config", default=DEFAULT_CONFIG)
+    ssh_sync.add_argument("--local-dir", default="~/.ssh")
+    ssh_sync.add_argument("--remote-dir", default=".ssh")
+    ssh_sync.add_argument("--push", action="store_true", help="push local -> remote")
+    ssh_sync.add_argument("--pull", action="store_true", help="pull remote -> local")
+    ssh_sync.add_argument("--yes", action="store_true", help="confirm changes")
+    ssh_sync.set_defaults(func=_cmd_ssh_sync)
 
 
 def _build_archive_parser(sub: argparse._SubParsersAction) -> None:
@@ -326,6 +348,78 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0 if match else 1
 
 
+def _cmd_stats(args: argparse.Namespace) -> int:
+    config = Config.load(args.config)
+    local = local_stats(config)
+    print(f"local data_dir: {local.data_dir}")
+    print(f"  staging: {_human(local.staging_bytes)}")
+    print(
+        f"  disk: {_human(local.disk_free)} free of {_human(local.disk_total)} "
+        f"({local.disk_used_pct:.0f}% used)"
+    )
+
+    server = None
+    target_dir = None
+    if args.job:
+        job = config.job(args.job)
+        server = config.server(job.server)
+        target_dir = remote_dir(server.remote_root, job.name)
+    elif args.server:
+        server = config.server(args.server)
+        target_dir = server.remote_root
+    if server is None:
+        return 0
+
+    engine = _engine(args)
+    transport = make_transport(server, engine)
+    stats = remote_stats(server, transport, target_dir)
+    print(f"remote {server.name}: {target_dir}")
+    if stats.disk:
+        print(
+            f"  disk: {stats.disk.avail} avail of {stats.disk.size} "
+            f"({stats.disk.capacity} used, {stats.disk.filesystem})"
+        )
+    if stats.target_bytes is not None:
+        print(f"  target: {_human(stats.target_bytes)}")
+    for entry in stats.archives:
+        print(f"  {entry.name}: {_human(entry.size)}")
+    return 0
+
+
+def _cmd_ssh_sync(args: argparse.Namespace) -> int:
+    if args.push and args.pull:
+        print("choose one direction: --push or --pull")
+        return 2
+    config = Config.load(args.config)
+    server = config.server(args.server)
+    plan = plan_ssh_sync(server, args.local_dir, args.remote_dir)
+    print(f".ssh sync plan for {server.name} ({plan.local_dir} <-> {plan.remote_dir})")
+    print(f"  in sync: {len(plan.same)}")
+    print(f"  to push: {plan.push}")
+    print(f"  to pull: {plan.pull}")
+    print(f"  conflicts (size differs): {plan.conflict}")
+
+    if not (args.push or args.pull):
+        print("plan only; pass --push or --pull (with --yes) to apply")
+        return 0
+    if not args.yes:
+        print("refusing to change files without --yes")
+        return 1
+    if args.push:
+        names = plan.push + plan.conflict
+        if names:
+            print(f"pushed: {push_ssh_files(server, args.local_dir, args.remote_dir, names)}")
+        else:
+            print("nothing to push")
+    else:
+        names = plan.pull + plan.conflict
+        if names:
+            print(f"pulled: {pull_ssh_files(server, args.local_dir, args.remote_dir, names)}")
+        else:
+            print("nothing to pull")
+    return 0
+
+
 def _cmd_cleanup(args: argparse.Namespace) -> int:
     config, job, server, _engine_, transport = _context(args)
     remote_file = transport.join(
@@ -342,6 +436,17 @@ def _cmd_cleanup(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
+
+
+def _human(count: int | None) -> str:
+    if count is None:
+        return "?"
+    value = float(count)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} TiB"
 
 
 def _print_versions(versions) -> None:
