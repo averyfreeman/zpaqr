@@ -43,6 +43,7 @@ class ServerConfig:
     zfs: bool = False
     password_ref: str | None = None
     bandwidth: str | None = None
+    transport: str = "sftp"  # sftp | rsync | local
 
 
 @dataclass(frozen=True, slots=True)

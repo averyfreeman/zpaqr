@@ -396,18 +396,25 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
 - **Follow-ups:** build `libssh2` against mbedTLS to shrink `libcrypto`; add a
   Linux CI job to build and smoke-test the Linux target.
 
-### Phase 2 — Backup & restore orchestration
-- [ ] `src/zpaqr/backup.py`: run a job (archive → SFTP rsync → verify), per-run
-      timestamps, state DB records.
-- [ ] `src/zpaqr/restore.py`: enumerate versions/files; extract a version or a
-      single path to a chosen dir.
-- [ ] CLI: `zpaqr run <job>`, `zpaqr list`, `zpaqr restore`, `zpaqr verify`.
-- [ ] Integrity: `sftp verify` after every upload; fail the run on mismatch.
-- **Done when:** a real incremental run against rsync.net uploads only changed
-  bytes and `verify` passes; a restore reproduces the source tree.
+### Phase 2 — Backup & restore orchestration *(done)*
+- [x] `src/zpaqr/transport.py`: `Transport` protocol with `LocalTransport`,
+      `SftpTransport` (native zpaqfranz verbs; `pull` via `scp` — there is no
+      SFTP download verb) and `RsyncTransport` (fallback).
+- [x] `src/zpaqr/backup.py`: run a job (archive → push → verify), layer
+      timestamps, and record each run in the state DB.
+- [x] `src/zpaqr/restore.py`: enumerate versions/files; extract a version or a
+      single path to a chosen dir (pulls the archive if not local).
+- [x] `src/zpaqr/state.py`: SQLite run history.
+- [x] CLI: `backup`, `restore`, `versions`, `files`, `verify`, `cleanup`.
+- [x] Integrity: `sftp verify` after every upload; the run fails on mismatch.
+- **Done:** a real run against rsync.net uploaded only appended bytes
+  (2,535→5,039 B archive, 2,504 B transferred) and verified; a restore
+  reproduced the source tree. Live test artifacts left at
+  `/home/user/backups/zpaqr-test/` (removable via
+  `zpaqr cleanup zpaqr-test --yes`).
 
-### Phase 3 — Remote transport & `.ssh` sync
-- [ ] `src/zpaqr/sshx.py`: SSH/SFTP client using the copied key + `ssh_config`.
+### Phase 3 — Remote stats & `.ssh` sync
+- [x] Transports (`LocalTransport`, `SftpTransport`, `RsyncTransport`).
 - [ ] Remote stats (`df`/quota, archive sizes) through the restricted shell
       (argv-only, no pipes).
 - [ ] `.ssh` sync: diff local vs remote, atomic push/pull, back up

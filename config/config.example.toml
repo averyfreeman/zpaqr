@@ -18,6 +18,7 @@ user = "user1234"
 identity_file = "./secrets/rsync.net/id_ed25519"
 known_hosts = "~/.ssh/known_hosts"
 remote_root = "/home/user/backups"
+transport = "sftp"                  # sftp (native, primary) | rsync (fallback) | local
 zfs = true                          # hint; feature-detected at connect
 # password_ref = "keychain:zpaqr-rsync.net"   # only if not using a key
 # bandwidth = "5m"

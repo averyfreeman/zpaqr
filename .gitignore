@@ -28,6 +28,10 @@ ssh_config
 *.token
 *.credential*
 
+# Local config with real paths/keys (keep config.example.toml)
+config/config.toml
+config/*.local.toml
+
 # Local zpaq staging / archives (never commit backup data)
 staging/
 archives/

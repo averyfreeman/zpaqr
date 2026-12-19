@@ -1,8 +1,10 @@
 """Command-line interface for zpaqr.
 
-Phase 1 surface: inspect and drive ``zpaqfranz`` archives locally, validate the
-config, and run environment diagnostics.  Backup/transport/web commands arrive
-in later phases.
+Two surfaces:
+
+* ``archive ...``  — inspect and drive a *local* ``.zpaq`` file directly.
+* ``backup/restore/versions/verify/cleanup`` — act on a configured *job*,
+  archiving locally and moving only the ``.zpaq`` archive to the server.
 """
 
 from __future__ import annotations
@@ -12,24 +14,23 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .backup import archive_path, job_key, plan_backup, remote_dir, run_backup
 from .config import Config, resolve_secret
 from .errors import ZpaqrError
 from .platform import default_binary, default_lib_dir
+from .restore import ensure_archive, list_files, list_versions, restore
+from .transport import make_transport
 from .zpaqfranz import Zpaqfranz
 
 PROG = "zpaqr"
+DEFAULT_CONFIG = "config/config.toml"
 
 
-def _add_common(parser: argparse.ArgumentParser) -> None:
+def _add_engine_opts(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--zpaqfranz",
         default="zpaqfranz",
-        help="path to the zpaqfranz binary (default: found on PATH)",
-    )
-    parser.add_argument(
-        "--key-ref",
-        default=None,
-        help="secret reference for the archive key, e.g. env:ZPAQR_PASSPHRASE",
+        help="path to the zpaqfranz binary (default: built bundle, else PATH)",
     )
     parser.add_argument(
         "--lib-dir",
@@ -38,29 +39,45 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_common(parser: argparse.ArgumentParser) -> None:
+    _add_engine_opts(parser)
+    parser.add_argument(
+        "--key-ref",
+        default=None,
+        help="secret reference for the archive key, e.g. env:ZPAQR_PASSPHRASE",
+    )
+
+
+def _add_job(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("job", help="job name from the config")
+    parser.add_argument(
+        "--config", default=DEFAULT_CONFIG, help=f"config file (default: {DEFAULT_CONFIG})"
+    )
+    _add_engine_opts(parser)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=PROG, description=__doc__)
     parser.add_argument("--version", action="version", version=f"{PROG} {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # doctor ---------------------------------------------------------------
     doctor = sub.add_parser("doctor", help="check the local environment")
     doctor.add_argument("--config", default=None, help="optional config file to validate")
-    doctor.add_argument(
-        "--zpaqfranz",
-        default="zpaqfranz",
-        help="path to the zpaqfranz binary (default: found on PATH)",
-    )
+    _add_engine_opts(doctor)
     doctor.set_defaults(func=_cmd_doctor)
 
-    # config validate ------------------------------------------------------
     cfg = sub.add_parser("config", help="configuration commands")
     cfg_sub = cfg.add_subparsers(dest="config_command", required=True)
     cfg_val = cfg_sub.add_parser("validate", help="validate a config file")
     cfg_val.add_argument("path", help="path to a TOML config file")
     cfg_val.set_defaults(func=_cmd_config_validate)
 
-    # archive --------------------------------------------------------------
+    _build_archive_parser(sub)
+    _build_job_parsers(sub)
+    return parser
+
+
+def _build_archive_parser(sub: argparse._SubParsersAction) -> None:
     arch = sub.add_parser("archive", help="work with a local .zpaq archive")
     arch_sub = arch.add_subparsers(dest="archive_command", required=True)
 
@@ -95,11 +112,44 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(test)
     test.set_defaults(func=_cmd_archive_test)
 
-    return parser
+
+def _build_job_parsers(sub: argparse._SubParsersAction) -> None:
+    backup = sub.add_parser("backup", help="run a configured backup job")
+    _add_job(backup)
+    backup.add_argument("--dry-run", action="store_true", help="show the plan, do nothing")
+    backup.set_defaults(func=_cmd_backup)
+
+    restore_cmd = sub.add_parser("restore", help="restore a job to a local directory")
+    _add_job(restore_cmd)
+    restore_cmd.add_argument("dest", help="destination directory")
+    restore_cmd.add_argument("--until", type=int, default=None, help="version number")
+    restore_cmd.add_argument("--path", action="append", default=None, help="limit to path(s)")
+    restore_cmd.add_argument("--refresh", action="store_true", help="pull the archive first")
+    restore_cmd.set_defaults(func=_cmd_restore)
+
+    versions = sub.add_parser("versions", help="list a job's versions")
+    _add_job(versions)
+    versions.add_argument("--refresh", action="store_true", help="pull the archive first")
+    versions.set_defaults(func=_cmd_versions)
+
+    files = sub.add_parser("files", help="list files in a job's version")
+    _add_job(files)
+    files.add_argument("--until", type=int, default=None, help="version number")
+    files.add_argument("--refresh", action="store_true", help="pull the archive first")
+    files.set_defaults(func=_cmd_files)
+
+    verify = sub.add_parser("verify", help="test a job's archive and compare to remote")
+    _add_job(verify)
+    verify.set_defaults(func=_cmd_verify)
+
+    cleanup = sub.add_parser("cleanup", help="remove a job's remote archive")
+    _add_job(cleanup)
+    cleanup.add_argument("--yes", action="store_true", help="confirm deletion")
+    cleanup.set_defaults(func=_cmd_cleanup)
 
 
 # ---------------------------------------------------------------------------
-# Command implementations
+# Shared helpers
 # ---------------------------------------------------------------------------
 
 
@@ -118,6 +168,20 @@ def _engine(args: argparse.Namespace) -> Zpaqfranz:
         detected = default_lib_dir()
         lib_dir = str(detected) if detected is not None else None
     return Zpaqfranz(binary, lib_dir=lib_dir)
+
+
+def _context(args: argparse.Namespace):
+    config = Config.load(args.config)
+    job = config.job(args.job)
+    server = config.server(job.server)
+    engine = _engine(args)
+    transport = make_transport(server, engine)
+    return config, job, server, engine, transport
+
+
+# ---------------------------------------------------------------------------
+# Environment / config
+# ---------------------------------------------------------------------------
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -150,33 +214,24 @@ def _cmd_config_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Local archive commands
+# ---------------------------------------------------------------------------
+
+
 def _cmd_archive_add(args: argparse.Namespace) -> int:
-    result = _engine(args).add(
-        args.archive, args.sources, key=_key(args), method=args.method
-    )
+    result = _engine(args).add(args.archive, args.sources, key=_key(args), method=args.method)
     print(result.output.strip())
     return 0
 
 
 def _cmd_archive_versions(args: argparse.Namespace) -> int:
-    versions = _engine(args).versions(args.archive, key=_key(args))
-    if not versions:
-        print("no versions")
-        return 0
-    print(f"{'VER':>4}  {'TIMESTAMP':<19}  {'ADDED':>6}  {'REMOVED':>7}  {'BYTES':>12}")
-    for version in versions:
-        print(
-            f"{version.number:>4}  {version.timestamp:%Y-%m-%d %H:%M:%S}  "
-            f"{version.added:>6}  {version.removed:>7}  {version.bytes_added:>12}"
-        )
+    _print_versions(_engine(args).versions(args.archive, key=_key(args)))
     return 0
 
 
 def _cmd_archive_files(args: argparse.Namespace) -> int:
-    entries = _engine(args).list_files(args.archive, key=_key(args), until=args.until)
-    for entry in entries:
-        kind = "d" if entry.is_dir else "-"
-        print(f"{kind} {entry.size:>12}  {entry.flag}  {entry.name}")
+    _print_files(_engine(args).list_files(args.archive, key=_key(args), until=args.until))
     return 0
 
 
@@ -192,6 +247,119 @@ def _cmd_archive_test(args: argparse.Namespace) -> int:
     result = _engine(args).test(args.archive, key=_key(args))
     print(result.output.strip())
     return 0
+
+
+# ---------------------------------------------------------------------------
+# Job commands
+# ---------------------------------------------------------------------------
+
+
+def _cmd_backup(args: argparse.Namespace) -> int:
+    config, job, server, engine, transport = _context(args)
+    if args.dry_run:
+        plan = plan_backup(config, args.job)
+        print(f"plan for job {plan['job']!r} ({plan['transport']} to {plan['server']}):")
+        for key, value in plan.items():
+            if key != "job":
+                print(f"  {key}: {value}")
+        return 0
+
+    result = run_backup(config, args.job, engine=engine, transport=transport)
+    print(
+        f"backup {result.job!r}: {result.versions} version(s), "
+        f"{result.local_bytes} B local, {result.remote_bytes} B remote, "
+        f"verified={result.verified}"
+    )
+    print(f"  remote: {result.remote_file}")
+    return 0
+
+
+def _cmd_restore(args: argparse.Namespace) -> int:
+    config, _job, _server, engine, transport = _context(args)
+    dest = restore(
+        config,
+        args.job,
+        args.dest,
+        engine=engine,
+        transport=transport,
+        until=args.until,
+        paths=args.path,
+        refresh=args.refresh,
+    )
+    print(f"restored job {args.job!r} to {dest}")
+    return 0
+
+
+def _cmd_versions(args: argparse.Namespace) -> int:
+    config, _job, _server, engine, transport = _context(args)
+    _print_versions(
+        list_versions(config, args.job, engine=engine, transport=transport, refresh=args.refresh)
+    )
+    return 0
+
+
+def _cmd_files(args: argparse.Namespace) -> int:
+    config, _job, _server, engine, transport = _context(args)
+    _print_files(
+        list_files(
+            config,
+            args.job,
+            engine=engine,
+            transport=transport,
+            until=args.until,
+            refresh=args.refresh,
+        )
+    )
+    return 0
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    config, job, server, engine, transport = _context(args)
+    archive = ensure_archive(config, args.job, transport=transport, refresh=True)
+    engine.test(str(archive), key=job_key(job))
+    remote_file = transport.join(remote_dir(server.remote_root, job.name), archive.name)
+    local_size = archive.stat().st_size
+    remote_size = transport.size(remote_file)
+    match = remote_size == local_size
+    print(f"archive test: OK ({local_size} B)")
+    print(f"remote size: {remote_size} B ({'match' if match else 'MISMATCH'})")
+    return 0 if match else 1
+
+
+def _cmd_cleanup(args: argparse.Namespace) -> int:
+    config, job, server, _engine_, transport = _context(args)
+    remote_file = transport.join(
+        remote_dir(server.remote_root, job.name), archive_path(config, job).name
+    )
+    if not args.yes:
+        print(f"would delete {remote_file} (pass --yes to confirm)")
+        return 0
+    transport.delete(remote_file)
+    print(f"deleted {remote_file}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Output helpers
+# ---------------------------------------------------------------------------
+
+
+def _print_versions(versions) -> None:
+    if not versions:
+        print("no versions")
+        return
+    print(f"{'VER':>4}  {'TIMESTAMP':<19}  {'ADDED':>6}  {'REMOVED':>7}  {'BYTES':>12}")
+    for version in versions:
+        print(
+            f"{version.number:>4}  {version.timestamp:%Y-%m-%d %H:%M:%S}  "
+            f"{version.added:>6}  {version.removed:>7}  {version.bytes_added:>12}"
+        )
+
+
+def _print_files(entries) -> None:
+    for entry in entries:
+        kind = "d" if entry.is_dir else "-"
+        print(f"{kind} {entry.size:>12}  {entry.flag}  {entry.name}")
 
 
 def main(argv: list[str] | None = None) -> int:
