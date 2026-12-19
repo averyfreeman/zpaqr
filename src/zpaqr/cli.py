@@ -169,6 +169,12 @@ def _build_job_parsers(sub: argparse._SubParsersAction) -> None:
     cleanup.add_argument("--yes", action="store_true", help="confirm deletion")
     cleanup.set_defaults(func=_cmd_cleanup)
 
+    serve = sub.add_parser("serve", help="run the web UI")
+    serve.add_argument("--config", default=DEFAULT_CONFIG)
+    serve.add_argument("--host", default=None)
+    serve.add_argument("--port", type=int, default=None)
+    serve.set_defaults(func=_cmd_serve)
+
 
 # ---------------------------------------------------------------------------
 # Shared helpers
@@ -346,6 +352,17 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     print(f"archive test: OK ({local_size} B)")
     print(f"remote size: {remote_size} B ({'match' if match else 'MISMATCH'})")
     return 0 if match else 1
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from .web import serve
+
+    config = Config.load(args.config)
+    host, _, port_text = config.app.listen.partition(":")
+    host = args.host or host or "127.0.0.1"
+    port = args.port or int(port_text or 8787)
+    serve(config, host, port)
+    return 0
 
 
 def _cmd_stats(args: argparse.Namespace) -> int:

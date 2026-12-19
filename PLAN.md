@@ -431,13 +431,19 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
   considers every file in the local `.ssh`); surface `quota` when a server
   reports it.
 
-### Phase 4 — Web UI
-- [ ] `src/zpaqr/web/`: dashboard (jobs, last run, status), job runner, restore
-      browser, stats panel; templates/static served by the Python process.
-- [ ] Bind localhost only; CSRF protection; no secrets in responses.
-- [ ] Live run progress (SSE or polling).
-- **Done when:** a full backup can be triggered, watched, and a file restored
-  entirely from the browser.
+### Phase 4 — Web UI *(done, CSRF pending)*
+- [x] `src/zpaqr/web/`: stdlib `ThreadingHTTPServer` (no third-party framework,
+      no build step). Dashboard (jobs + status + recent runs), job page
+      (versions + files), stats page, `.ssh` plan page.
+- [x] `JobRunner` runs backups on a worker thread; the dashboard auto-refreshes
+      (meta refresh) and `/api/status` exposes JSON status.
+- [x] Restore form (synchronous) and a `zpaqr serve` command.
+- [x] Binds `127.0.0.1` by default; responses contain no secrets.
+- [x] Tests: routing/rendering against an in-process server.
+- **Verified:** `zpaqr serve` renders the dashboard and `/stats?job=…` against
+  rsync.net.
+- **Follow-ups:** CSRF protection (currently localhost-only), a richer restore
+  browser, and htmx for partial updates instead of full-page refresh.
 
 ### Phase 5 — ZFS snapshot browser (ZFS-only)
 - [ ] Feature-detect `.zfs/snapshot` on connect; hide the menu when absent.
