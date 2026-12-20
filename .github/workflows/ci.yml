@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ curl
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /tmp bin/micromamba
+          sudo mv /tmp/bin/micromamba /usr/local/bin/micromamba
+
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake micromamba
+
+      - name: Cache downloaded sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/cache
+          key: third-party-${{ runner.os }}-${{ hashFiles('build/build.py') }}
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Build the runtime (host target)
+        run: make host
+
+      - name: Run tests
+        run: uv run pytest -q
