@@ -225,11 +225,18 @@ class Zpaqfranz:
         *,
         key: str | None = None,
         method: str | None = None,
+        exclude: Iterable[str] | None = None,
         extra: Sequence[str] | None = None,
         timeout: float | None = None,
     ) -> CommandResult:
-        """Append a new version of ``sources`` to ``archive`` (incremental)."""
+        """Append a new version of ``sources`` to ``archive`` (incremental).
+
+        ``exclude`` globs are passed as ``-not <pattern>`` so matching files and
+        directories are left out of the archive.
+        """
         args = ["a", str(archive), *[str(s) for s in sources]]
+        for pattern in exclude or ():
+            args += ["-not", str(pattern)]
         args += self._method_args(method)
         args += self._key_args(key)
         if extra:

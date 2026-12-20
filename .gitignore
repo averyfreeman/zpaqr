@@ -75,6 +75,7 @@ htmlcov/
 
 # Code intelligence / local tooling
 .tokensave/
+.task-runner/
 
 # Editor / OS noise
 .DS_Store

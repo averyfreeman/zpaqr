@@ -6,7 +6,7 @@ import shutil
 
 import pytest
 
-from zpaqr.backup import plan_backup, run_backup
+from zpaqr.backup import archive_path, plan_backup, run_backup
 from zpaqr.config import Config
 from zpaqr.restore import list_files, list_versions, restore
 from zpaqr.state import State
@@ -67,6 +67,33 @@ def test_dry_run_writes_nothing(tmp_path) -> None:
     assert result.dry_run is True
     assert not (tmp_path / "staging" / "docs.zpaq").exists()
     assert not (tmp_path / "remote").exists()
+
+
+def test_exclude_patterns_are_applied(tmp_path) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "keep.txt").write_text("keep\n", encoding="utf-8")
+    (source / "skip.tmp").write_text("skip\n", encoding="utf-8")
+    config = Config.from_dict(
+        {
+            "app": {"data_dir": str(tmp_path / "staging"), "state_db": str(tmp_path / "run.db")},
+            "servers": [
+                {"name": "local", "host": "localhost", "user": "t", "transport": "local",
+                 "remote_root": "/backups"}
+            ],
+            "jobs": [
+                {"name": "docs", "server": "local", "sources": [str(source)], "method": "m1",
+                 "exclude": ["*.tmp"]}
+            ],
+        }
+    )
+    engine = Zpaqfranz()
+    transport = LocalTransport(tmp_path / "remote")
+    run_backup(config, "docs", engine=engine, transport=transport)
+    archive = archive_path(config, config.job("docs"))
+    names = {entry.name for entry in engine.list_files(str(archive))}
+    assert any(name.endswith("keep.txt") for name in names)
+    assert not any(name.endswith(".tmp") for name in names)
 
 
 def test_ephemeral_removes_remote_archive(tmp_path) -> None:

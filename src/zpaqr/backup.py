@@ -115,7 +115,13 @@ def run_backup(
         _record(config, result)
         return result
 
-    engine.add(archive, [str(source) for source in sources], key=key, method=job.method)
+    engine.add(
+        archive,
+        [str(source) for source in sources],
+        key=key,
+        method=job.method,
+        exclude=list(job.exclude),
+    )
     transport.mkdir(target_dir)
     transport.push(archive, target_dir)
     verified = transport.verify(archive, target_file)

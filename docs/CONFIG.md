@@ -39,7 +39,7 @@ resolution scheme.
 | `name` | yes | job identifier. |
 | `server` | yes | a `[[servers]]` name. |
 | `sources` | yes | files/dirs to back up (`~` allowed). |
-| `exclude` | no | patterns (reserved; not yet applied). |
+| `exclude` | no | glob patterns passed to zpaqfranz as `-not` (e.g. `["*.tmp", "node_modules"]`). |
 | `method` | no | zpaqfranz method (`m1`…`m5`, `fast`, `ultra`, …). |
 | `encrypt` | no (`false`) | if true, `key_ref` is required. |
 | `key_ref` | when encrypted | secret ref for the archive key. |
