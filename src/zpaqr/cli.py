@@ -455,7 +455,7 @@ def _cmd_zfs(args: argparse.Namespace) -> int:
         return 0
     if not args.snapshot:
         for name in zfs.snapshots(server):
-            print(name)
+            print(zfs.label_snapshot(name))
         return 0
     if args.download:
         local = zfs.download(server, args.snapshot, args.path, args.download)

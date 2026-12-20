@@ -9,6 +9,7 @@ from .. import __version__
 from ..config import Config
 from ..sshx import SshPlan
 from ..stats import LocalStats, RemoteStats
+from ..zfs import label_snapshot
 from ..zpaqfranz import ArchiveEntry, Version
 from .runner import RunStatus
 
@@ -209,7 +210,8 @@ def zfs_page(
 ) -> str:
     if snapshots is not None:
         items = "".join(
-            f'<li><a href="/zfs?server={_e(server_name)}&snapshot={_e(name)}">{_e(name)}</a></li>'
+            f'<li><a href="/zfs?server={_e(server_name)}&snapshot={_e(name)}">'
+            f"{_e(label_snapshot(name))}</a></li>"
             for name in snapshots
         )
         body = f"<h2>ZFS snapshots on {_e(server_name)}</h2><ul>{items or '<li>none</li>'}</ul>"
