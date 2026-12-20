@@ -96,6 +96,24 @@ def test_exclude_patterns_are_applied(tmp_path) -> None:
     assert not any(name.endswith(".tmp") for name in names)
 
 
+def test_backup_reconciles_a_missing_local_archive(tmp_path) -> None:
+    config, source = _config(tmp_path)
+    transport = LocalTransport(tmp_path / "remote")
+    engine = Zpaqfranz()
+
+    first = run_backup(config, "docs", engine=engine, transport=transport)
+    assert first.versions == 1
+
+    # A fresh machine: no local archive, but the remote already has a version.
+    archive = archive_path(config, config.job("docs"))
+    archive.unlink()
+    (source / "two.txt").write_text("second\n", encoding="utf-8")
+
+    second = run_backup(config, "docs", engine=engine, transport=transport)
+    assert second.versions == 2  # pulled the remote, then appended a layer
+    assert second.verified is True
+
+
 def test_ephemeral_removes_remote_archive(tmp_path) -> None:
     config, _source = _config(tmp_path, ephemeral=True)
     remote = tmp_path / "remote"

@@ -115,6 +115,14 @@ def run_backup(
         _record(config, result)
         return result
 
+    # Keep the local archive a continuation of the remote.  If it is missing or
+    # behind (a fresh machine, or after a crash), pull it first so the pushed
+    # delta cannot diverge from the remote archive.
+    remote_size = transport.size(target_file)
+    local_size = archive.stat().st_size if archive.is_file() else None
+    if remote_size is not None and (local_size is None or local_size < remote_size):
+        transport.pull(target_file, archive)
+
     engine.add(
         archive,
         [str(source) for source in sources],

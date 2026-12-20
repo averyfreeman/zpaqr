@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from .config import ServerConfig, resolve_secret
-from .errors import TransportError
+from .errors import ArchiveError, TransportError
 from .proc import run
 from .zpaqfranz import Zpaqfranz
 
@@ -192,7 +192,10 @@ class SftpTransport:
         return entries
 
     def size(self, remote_file: str) -> int | None:
-        result = self.engine.sftp_size(remote_file, **self._conn)
+        try:
+            result = self.engine.sftp_size(remote_file, **self._conn)
+        except ArchiveError:
+            return None  # missing remote file is not an error here
         match = _SIZE_RE.search(result.output)
         return _to_int(match["size"]) if match else None
 
