@@ -1,9 +1,52 @@
-# zpaq-based backup software for rsync.net
+# zpaqr
+
+zpaq-based backup software for [rsync.net](https://rsync.net) — and any other
+non-interactive SSH server. Incremental, encrypted, versioned backups, a small
+web UI, ZFS snapshot browsing, and a safe `.ssh` sync. Everything runs locally;
+the only thing that lives on the server is the `.zpaq` archive.
+
+## Getting started
+
+```sh
+git clone https://github.com/averyfreeman/zpaqr && cd zpaqr
+./scripts/bootstrap.sh                 # uv venv + uv sync
+cp config/config.example.toml config/config.toml   # then edit
+.venv/bin/python -m zpaqr doctor       # checks zpaqfranz, libcurl, SFTP
+```
+
+Build the self-contained runtime (zpaqfranz + a minimal SFTP libcurl) — optional
+but recommended; without it, `zpaqfranz` is taken from `PATH`:
+
+```sh
+make                 # builds for the host platform into dist/
+```
+
+Configure a server and a job in `config/config.toml`, then:
+
+```sh
+export ZPAQR_PASSPHRASE=…                       # if the job is encrypted
+.venv/bin/python -m zpaqr backup home-docs      # run a backup (incremental)
+.venv/bin/python -m zpaqr versions home-docs    # list layers
+.venv/bin/python -m zpaqr restore home-docs ./restore --until 3
+.venv/bin/python -m zpaqr serve                 # web UI on 127.0.0.1:8787
+```
+
+Other commands: `files`, `verify`, `prune` (retention), `run-due` (scheduling),
+`stats`, `zfs` (ZFS snapshot browsing), `ssh-sync`, `cleanup`, `schedule`.
+
+### Documentation
+
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — day-to-day tasks and troubleshooting
+- [`docs/CONFIG.md`](docs/CONFIG.md) — every config key
+- [`docs/BUILD.md`](docs/BUILD.md) — build targets and the vendored runtime
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules and data flow
+- [`PLAN.md`](PLAN.md) — the project plan and phase status
+
 ---
 
-### Design: 
+### Design:
  - Intended for `rsync.net`, but config file for using with other non-interactive SSH servers
- - Incremental / differential backup by default, with layer timestamps 
+ - Incremental / differential backup by default, with layer timestamps
  - Simple web-based interface with basic filesystem statistics
  - Single file and directory
  - (ZFS only) separate menu for browsing zfs snapshots via hidden `.zfs` dir (like on `rsync.net`)
