@@ -16,7 +16,7 @@ PYTHON ?= python3
 TARGETS := aarch64-darwin x86_64-linux-gnu
 
 .DEFAULT_GOAL := host
-.PHONY: all host $(TARGETS) list clean distclean
+.PHONY: all host $(TARGETS) list packages clean distclean
 
 all: $(TARGETS)
 
@@ -29,8 +29,13 @@ $(TARGETS):
 list:
 	$(PYTHON) build/build.py --list
 
+# Build host-appropriate installers from the built runtime (pkg+tarzst on
+# macOS; deb+rpm+tarzst on Linux). Formats whose tools are missing are skipped.
+packages:
+	$(PYTHON) packaging/build_packages.py --outdir dist/packages
+
 clean:
 	rm -rf dist
 
 distclean: clean
-	rm -rf build/.mamba third_party/cache
+	rm -rf build/.mamba build/.curl build/.pkgwork third_party/cache

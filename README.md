@@ -39,6 +39,7 @@ Other commands: `files`, `verify`, `prune` (retention), `run-due` (scheduling),
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — day-to-day tasks and troubleshooting
 - [`docs/CONFIG.md`](docs/CONFIG.md) — every config key
 - [`docs/BUILD.md`](docs/BUILD.md) — build targets and the vendored runtime
+- [`docs/PACKAGING.md`](docs/PACKAGING.md) — installers (`.pkg`, `.deb`, `.rpm`, `.tar.zst`)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules and data flow
 - [`PLAN.md`](PLAN.md) — the project plan and phase status
 

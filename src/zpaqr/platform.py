@@ -7,6 +7,7 @@ built zpaqfranz and its SFTP-capable libcurl are used automatically.
 
 from __future__ import annotations
 
+import os
 import platform as _platform
 import sys
 from pathlib import Path
@@ -25,7 +26,15 @@ def target_triple() -> str | None:
 
 
 def repo_root() -> Path:
-    """The repository root (``src/zpaqr/platform.py`` -> repo)."""
+    """The project root: ``$ZPAQR_HOME`` when set, else the repository root.
+
+    Installed packages set ``ZPAQR_HOME`` to the directory that holds ``dist/``
+    (e.g. ``/usr/lib/zpaqr``), so the built runtime is found regardless of where
+    the Python package itself lives.
+    """
+    override = os.environ.get("ZPAQR_HOME")
+    if override:
+        return Path(override).expanduser()
     return Path(__file__).resolve().parents[2]
 
 

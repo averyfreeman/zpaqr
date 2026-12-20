@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS (.pkg, .tar.zst)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: brew install cmake micromamba
+
+      - name: Build the runtime
+        run: make host
+
+      - name: Build packages
+        run: |
+          python3 packaging/build_packages.py \
+            --format pkg,tarzst --target aarch64-darwin --outdir dist/packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: dist/packages/*
+
+  linux-deb:
+    name: Linux (.deb, .tar.zst)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ curl
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /tmp bin/micromamba
+          sudo mv /tmp/bin/micromamba /usr/local/bin/micromamba
+
+      - name: Build the runtime
+        run: make host
+
+      - name: Build packages
+        run: |
+          python3 packaging/build_packages.py \
+            --format deb,tarzst --target x86_64-linux-gnu --outdir dist/packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-deb
+          path: dist/packages/*
+
+  linux-rpm:
+    name: Linux (.rpm, CentOS Stream 10 / EL10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build inside CentOS Stream 10 so the RPM metadata and payload match the
+      # EL10 toolchain (Oracle Linux 10, RHEL 10, ...).
+      - name: Build the RPM in CentOS Stream 10
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work quay.io/centos/centos:stream10 \
+            bash -euxo pipefail -c '
+              dnf install -y cmake gcc-c++ curl bzip2 tar findutils python3 &&
+              curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /usr/local bin/micromamba &&
+              make host &&
+              python3 packaging/build_packages.py --format rpm --target x86_64-linux-gnu --outdir dist/packages
+            '
+          sudo chown -R "$(id -u):$(id -g)" dist build/.mamba third_party/cache 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-rpm
+          path: dist/packages/*
+
+  release:
+    name: Attach packages to the release
+    needs: [macos, linux-deb, linux-rpm]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

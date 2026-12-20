@@ -114,10 +114,17 @@ availability. The CLI auto-detects `dist/<target>/`; override with `--lib-dir`.
   so it can be built natively on the Linux hosts where the program will be
   installed. The cross-compile path (zig) is present but unverified.
 
+## See also
+
+- `docs/PACKAGING.md` — building installers (`.pkg`, `.deb`, `.rpm`, `.tar.zst`).
+- `.github/workflows/ci.yml` — build + test on Linux and macOS.
+- `.github/workflows/release.yml` — build installers and attach them to a release.
+
 ## Follow-ups
 
 - ~~Shrink `libcrypto` via mbedTLS~~ — **investigated, not viable.** libssh2's
   mbedTLS/libgcrypt backends lack ed25519; a minimal OpenSSL build saves <0.5 MiB.
   `libcrypto` stays the backend.
-- Add a Linux CI job to build and smoke-test `x86_64-linux-gnu`.
-- Sign/notarize the macOS binary for distribution.
+- ~~Add a Linux CI job~~ — done (`ci.yml`).
+- **Notarize** the macOS `.pkg`/binary (the `.pkg` builds unsigned today; a
+  Developer ID is required only for notarization — issue #8).

@@ -11,6 +11,9 @@ cp config/config.example.toml config/config.toml   # then edit
 .venv/bin/python -m zpaqr doctor
 ```
 
+Or install a package (`.pkg`, `.deb`, `.rpm`, `.tar.zst`) — see
+`docs/PACKAGING.md` — then just run `zpaqr doctor`.
+
 `doctor` reports the zpaqfranz binary, the vendored libcurl dir, and whether
 SFTP is available.
 
@@ -25,7 +28,8 @@ make list            # targets
 make clean           # remove dist/
 ```
 
-See `docs/BUILD.md`. On Linux hosts, `make host` builds natively.
+See `docs/BUILD.md`. On Linux hosts, `make host` builds natively. `make
+packages` builds installers into `dist/packages/` (`docs/PACKAGING.md`).
 
 ## Back up
 
