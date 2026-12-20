@@ -2,10 +2,12 @@
 
 Run with::
 
-    ZPAQR_LIVE=1 .venv/bin/python -m pytest tests/test_sftp_live.py -v
+    ZPAQR_LIVE=1 ZPAQR_LIVE_HOST=… ZPAQR_LIVE_USER=… ZPAQR_LIVE_REMOTE_ROOT=… \
+        .venv/bin/python -m pytest tests/test_sftp_live.py -v
 
-Artifacts are intentionally **left on the server** after the first run so they
-can be inspected (see PLAN.md).  Remove them with::
+Connection details come from the environment so no account identifiers live in
+the repository.  Artifacts are intentionally **left on the server** after the
+first run so they can be inspected (see PLAN.md).  Remove them with::
 
     .venv/bin/python -m zpaqr cleanup zpaqr-test --yes
 """
@@ -29,9 +31,17 @@ SECRET = REPO / "secrets" / "rsync.net" / "id_ed25519"
 LIVE = os.environ.get("ZPAQR_LIVE") == "1"
 JOB = "zpaqr-test"
 
+# Real connection details come from the environment (no account ids in-repo).
+HOST = os.environ.get("ZPAQR_LIVE_HOST", "rsync.example.net")
+USER = os.environ.get("ZPAQR_LIVE_USER", "user1234")
+REMOTE_ROOT = os.environ.get("ZPAQR_LIVE_REMOTE_ROOT", "/home/user/backups")
+
 pytestmark = pytest.mark.skipif(
     not (LIVE and SECRET.is_file()),
-    reason="set ZPAQR_LIVE=1 and provide secrets/rsync.net/id_ed25519",
+    reason=(
+        "set ZPAQR_LIVE=1, ZPAQR_LIVE_HOST/USER/REMOTE_ROOT, and provide "
+        "secrets/rsync.net/id_ed25519"
+    ),
 )
 
 
@@ -49,10 +59,10 @@ def _config(tmp_path) -> Config:
             "servers": [
                 {
                     "name": "rsync.net",
-                    "host": "rsync.example.net",
-                    "user": "user1234",
+                    "host": HOST,
+                    "user": USER,
                     "identity_file": str(SECRET),
-                    "remote_root": "/home/user/backups",
+                    "remote_root": REMOTE_ROOT,
                     "transport": "sftp",
                 }
             ],
@@ -79,7 +89,7 @@ def test_live_backup_and_list(tmp_path, monkeypatch) -> None:
     result = run_backup(config, JOB, engine=engine, transport=transport)
     assert result.verified is True
     assert result.versions >= 1
-    assert result.remote_file.startswith("/home/user/backups/")
+    assert result.remote_file.startswith(REMOTE_ROOT)
 
     versions = list_versions(config, JOB, engine=engine, transport=transport, refresh=True)
     assert len(versions) == result.versions
