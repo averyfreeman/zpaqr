@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Config, ServerConfig
-from .sshx import DiskInfo, remote_df, remote_du
+from .sshx import DiskInfo, QuotaRow, remote_df, remote_du, remote_quota
 from .transport import RemoteEntry, Transport
 
 
@@ -50,6 +50,7 @@ class RemoteStats:
     disk: DiskInfo | None
     target_bytes: int | None
     archives: list[RemoteEntry] = field(default_factory=list)
+    quota: list[QuotaRow] = field(default_factory=list)
 
 
 def remote_stats(server: ServerConfig, transport: Transport, remote_dir: str) -> RemoteStats:
@@ -59,4 +60,5 @@ def remote_stats(server: ServerConfig, transport: Transport, remote_dir: str) ->
         disk=remote_df(server),
         target_bytes=remote_du(server, remote_dir),
         archives=transport.list(remote_dir),
+        quota=remote_quota(server),
     )

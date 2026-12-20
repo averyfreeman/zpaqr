@@ -159,6 +159,17 @@ def stats_page(local: LocalStats, remote: RemoteStats | None) -> str:
         archive_rows = "".join(
             f"<tr><td>{_e(e.name)}</td><td>{_human(e.size)}</td></tr>" for e in remote.archives
         )
+        quota = ""
+        if remote.quota:
+            rows = "".join(
+                f"<tr><td>{_e(r.filesystem)}</td><td>{_e(r.blocks)}</td>"
+                f"<td>{_e(r.quota)}</td><td>{_e(r.limit)}</td></tr>"
+                for r in remote.quota
+            )
+            quota = (
+                "<h3>Quota</h3><table><thead><tr><th>filesystem</th><th>blocks</th>"
+                f"<th>quota</th><th>limit</th></tr></thead><tbody>{rows}</tbody></table>"
+            )
         body += (
             f"<h2>Remote ({_e(remote.server)})</h2><table><tbody>"
             f"<tr><td>disk</td><td>{disk_row}</td></tr>"
@@ -166,6 +177,7 @@ def stats_page(local: LocalStats, remote: RemoteStats | None) -> str:
             f"</tbody></table>"
             "<h3>Archives</h3>"
             f"<table><tbody>{archive_rows or '<tr><td>none</td></tr>'}</tbody></table>"
+            f"{quota}"
         )
     body += '<p><a href="/">back</a></p>'
     return layout("Stats", body)

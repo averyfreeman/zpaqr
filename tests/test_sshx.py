@@ -9,6 +9,7 @@ from zpaqr.sshx import (
     parse_df,
     parse_du,
     parse_ls_la,
+    parse_quota,
     plan_ssh_sync,
 )
 
@@ -29,6 +30,25 @@ def test_parse_df() -> None:
 def test_parse_du() -> None:
     assert parse_du("1234\t/path/to/thing\n") == 1234 * 1024
     assert parse_du("no numbers here") is None
+
+
+def test_parse_quota() -> None:
+    text = (
+        "Disk quotas for user tester (uid 1001):\n"
+        "     Filesystem   blocks   quota   limit   grace   files   quota   limit   grace\n"
+        "        /dev/da0   123456  200000  250000             100    1000    2000\n"
+    )
+    rows = parse_quota(text)
+    assert len(rows) == 1
+    assert rows[0].filesystem == "/dev/da0"
+    assert rows[0].blocks == "123456"
+    assert rows[0].quota == "200000"
+    assert rows[0].limit == "250000"
+
+
+def test_parse_quota_blank() -> None:
+    assert parse_quota("\n") == []
+    assert parse_quota("") == []
 
 
 def test_parse_ls_la() -> None:

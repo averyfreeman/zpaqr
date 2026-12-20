@@ -96,6 +96,15 @@ class RemoteFile:
     mode: str
 
 
+@dataclass(frozen=True, slots=True)
+class QuotaRow:
+    filesystem: str
+    blocks: str
+    quota: str
+    limit: str
+    grace: str = ""
+
+
 def parse_df(text: str) -> DiskInfo | None:
     for line in text.splitlines():
         match = _DF_RE.match(line.strip())
@@ -126,6 +135,26 @@ def parse_du(text: str) -> int | None:
 def remote_du(server: ServerConfig, path: str = ".") -> int | None:
     """Return the apparent size of ``path`` in bytes (``du -sk`` -> KiB)."""
     return parse_du(run_remote(server, ["du", "-sk", path]).output)
+
+
+def parse_quota(text: str) -> list[QuotaRow]:
+    """Parse ``quota`` output (FreeBSD-style: device, blocks, quota, limit, grace)."""
+    rows: list[QuotaRow] = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or not fields[0].startswith("/"):
+            continue
+        # `grace` is often blank, which shifts the inode columns left, so it is
+        # not read here; the four block columns are unambiguous.
+        rows.append(
+            QuotaRow(filesystem=fields[0], blocks=fields[1], quota=fields[2], limit=fields[3])
+        )
+    return rows
+
+
+def remote_quota(server: ServerConfig) -> list[QuotaRow]:
+    """Return quota rows, or an empty list when the server reports none."""
+    return parse_quota(run_remote(server, ["quota"]).output)
 
 
 def parse_ls_la(text: str) -> list[RemoteFile]:

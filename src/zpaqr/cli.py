@@ -511,6 +511,8 @@ def _cmd_stats(args: argparse.Namespace) -> int:
         )
     if stats.target_bytes is not None:
         print(f"  target: {_human(stats.target_bytes)}")
+    for row in stats.quota:
+        print(f"  quota {row.filesystem}: {row.blocks} used, quota {row.quota}, limit {row.limit}")
     for entry in stats.archives:
         print(f"  {entry.name}: {_human(entry.size)}")
     return 0
