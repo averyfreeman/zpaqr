@@ -100,6 +100,11 @@ availability. The CLI auto-detects `dist/<target>/`; override with `--lib-dir`.
 
 - **Bundle size ~7 MiB**, of which ~5 MiB is `libcrypto` (the crypto backend
   libssh2 needs). Everything else — ICU, libpsl, nghttp2, krb5, zstd — is gone.
+- **`libcrypto` is effectively irreducible while ed25519 is required.** libssh2's
+  **mbedTLS and libgcrypt backends have no ed25519 support** (only the OpenSSL
+  backend does), so an ed25519 key fails to authenticate with them. A minimal
+  OpenSSL build (`no-legacy no-idea no-cast no-bf no-ripemd no-whirlpool …`)
+  only shrinks `libcrypto` from ~4.8 MiB to ~4.4 MiB. See the note below.
 - **No TLS.** libcurl is built without an SSL backend, so only SFTP (and other
   libssh2 protocols) are available. Re-enable OpenSSL if HTTPS features such as
   zpaqfranz `cloud`/`update` are needed later.
@@ -111,7 +116,8 @@ availability. The CLI auto-detects `dist/<target>/`; override with `--lib-dir`.
 
 ## Follow-ups
 
-- Shrink `libcrypto` by building `libssh2` against mbedTLS (~1 MiB) instead of
-  OpenSSL.
+- ~~Shrink `libcrypto` via mbedTLS~~ — **investigated, not viable.** libssh2's
+  mbedTLS/libgcrypt backends lack ed25519; a minimal OpenSSL build saves <0.5 MiB.
+  `libcrypto` stays the backend.
 - Add a Linux CI job to build and smoke-test `x86_64-linux-gnu`.
 - Sign/notarize the macOS binary for distribution.

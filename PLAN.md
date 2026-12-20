@@ -507,7 +507,9 @@ Phases 0–6 are implemented and live-verified against rsync.net as of **v0.1.0*
 inline in each phase and summarised here:
 
 - [x] web CSRF protection (per-process token required on every POST)
-- [ ] shrink `libcrypto` by building libssh2 against mbedTLS
+- [x] shrink `libcrypto` via mbedTLS — **investigated, not viable**: libssh2's
+      mbedTLS/libgcrypt backends lack ed25519 (only OpenSSL has it); a minimal
+      OpenSSL build saves <0.5 MiB. Documented in `docs/BUILD.md`.
 - [x] `.ssh` include/exclude scoping (`[ssh]` config; private keys opt-in)
 - [x] selective ZFS snapshot download (`zpaqr zfs … --download`)
 - [x] automated removal: `ephemeral` job flag (plus the `cleanup` command)
