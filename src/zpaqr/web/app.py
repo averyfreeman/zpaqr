@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -25,6 +26,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 class Handler(BaseHTTPRequestHandler):
     config: Config
     runner: JobRunner
+    csrf_token: str = ""
     server_version = "zpaqr"
 
     # -- plumbing ----------------------------------------------------------
@@ -82,6 +84,13 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length).decode("utf-8") if length else ""
         form = parse_qs(raw)
         try:
+            token = (form.get("csrf") or [""])[0]
+            if token != self.csrf_token:
+                self._send(
+                    templates.message_page("Forbidden", "bad or missing CSRF token"),
+                    status=403,
+                )
+                return
             if parsed.path == "/backup":
                 job = (form.get("job") or [""])[0]
                 self.runner.start(job)
@@ -106,7 +115,9 @@ class Handler(BaseHTTPRequestHandler):
     def _dashboard(self) -> None:
         with State(self.config.app.state_db) as state:
             history = state.history(limit=10)
-        self._send(templates.dashboard(self.config, self.runner.statuses(), history))
+        self._send(
+            templates.dashboard(self.config, self.runner.statuses(), history, self.csrf_token)
+        )
 
     def _stats(self, query: dict[str, list[str]]) -> None:
         local = local_stats(self.config)
@@ -138,7 +149,10 @@ class Handler(BaseHTTPRequestHandler):
     def _ssh(self, query: dict[str, list[str]]) -> None:
         name = (query.get("server") or [""])[0]
         server = self.config.server(name)
-        plan = plan_ssh_sync(server, "~/.ssh", ".ssh")
+        ssh = self.config.ssh
+        plan = plan_ssh_sync(
+            server, ssh.local_dir, ssh.remote_dir, include=ssh.include, exclude=ssh.exclude
+        )
         self._send(templates.ssh_page(plan))
 
     def _zfs(self, query: dict[str, list[str]]) -> None:
@@ -159,7 +173,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(config: Config, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
-    bound = type("BoundHandler", (Handler,), {"config": config, "runner": JobRunner(config)})
+    bound = type(
+        "BoundHandler",
+        (Handler,),
+        {"config": config, "runner": JobRunner(config), "csrf_token": secrets.token_hex(16)},
+    )
     return ThreadingHTTPServer((host, port), bound)
 
 

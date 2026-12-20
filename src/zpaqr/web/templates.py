@@ -60,6 +60,7 @@ def dashboard(
     config: Config,
     statuses: dict[str, RunStatus],
     history: Sequence[object],
+    csrf: str = "",
 ) -> str:
     rows = []
     for name, job in config.jobs.items():
@@ -74,6 +75,7 @@ def dashboard(
             f"<td>{_e(', '.join(job.sources))}</td>"
             f"<td>{_status_badge(status)}</td><td>{_e(detail)}</td>"
             f'<td><form method="post" action="/backup">'
+            f'<input type="hidden" name="csrf" value="{_e(csrf)}">'
             f'<input type="hidden" name="job" value="{_e(name)}">'
             f'<button type="submit">Back up</button></form></td>'
             f'<td><a href="/job?name={_e(name)}">versions</a></td></tr>'

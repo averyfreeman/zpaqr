@@ -9,9 +9,11 @@ on rsync.net).  Everything is invoked with argument lists, never a shell
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -166,16 +168,52 @@ class SshPlan:
         return not (self.push or self.pull or self.conflict)
 
 
-def _local_files(local_dir: Path) -> dict[str, int]:
+def filter_files(
+    names: Iterable[str],
+    include: Sequence[str] = (),
+    exclude: Sequence[str] = (),
+) -> list[str]:
+    """Keep names matching ``include`` (if any) and not matching ``exclude``."""
+    kept = []
+    for name in names:
+        if include and not any(fnmatch.fnmatch(name, pat) for pat in include):
+            continue
+        if exclude and any(fnmatch.fnmatch(name, pat) for pat in exclude):
+            continue
+        kept.append(name)
+    return kept
+
+
+def _local_files(
+    local_dir: Path,
+    include: Sequence[str] | None = None,
+    exclude: Sequence[str] | None = None,
+) -> dict[str, int]:
     if not local_dir.is_dir():
         raise TransportError(f"local .ssh dir not found: {local_dir}")
-    return {item.name: item.stat().st_size for item in local_dir.iterdir() if item.is_file()}
+    files = {item.name: item.stat().st_size for item in local_dir.iterdir() if item.is_file()}
+    if include is not None or exclude is not None:
+        allowed = set(filter_files(files, include or (), exclude or ()))
+        files = {name: size for name, size in files.items() if name in allowed}
+    return files
 
 
-def plan_ssh_sync(server: ServerConfig, local_dir: str | Path, remote_dir: str) -> SshPlan:
+def plan_ssh_sync(
+    server: ServerConfig,
+    local_dir: str | Path,
+    remote_dir: str,
+    *,
+    include: Sequence[str] | None = None,
+    exclude: Sequence[str] | None = None,
+) -> SshPlan:
     local = Path(local_dir).expanduser()
-    local_files = _local_files(local)
-    remote_files = {item.name: item.size for item in list_remote_dir(server, remote_dir)}
+    local_files = _local_files(local, include, exclude)
+    remote_all = {item.name: item.size for item in list_remote_dir(server, remote_dir)}
+    if include is not None or exclude is not None:
+        allowed = set(filter_files(remote_all, include or (), exclude or ()))
+        remote_files = {name: size for name, size in remote_all.items() if name in allowed}
+    else:
+        remote_files = remote_all
 
     plan = SshPlan(server=server.name, local_dir=local, remote_dir=remote_dir)
     for name, size in sorted(local_files.items()):

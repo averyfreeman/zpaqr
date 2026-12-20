@@ -39,7 +39,8 @@ export ZPAQR_PASSPHRASE=…            # if the job is encrypted
 ```
 
 Each run appends one version (a "layer timestamp"). Only the appended bytes are
-uploaded.
+uploaded. A job marked `ephemeral = true` deletes its remote archive right after
+the run (handy for throwaway/test jobs).
 
 ## Restore
 
@@ -111,6 +112,8 @@ backed up on the server first. Applying requires a direction **and** `--yes`.
 .venv/bin/python -m zpaqr zfs rsync.net
 .venv/bin/python -m zpaqr zfs rsync.net --snapshot daily_2026-12-18
 .venv/bin/python -m zpaqr zfs rsync.net --snapshot daily_2026-12-18 --path home-sync
+.venv/bin/python -m zpaqr zfs rsync.net --snapshot daily_2026-12-18 \
+    --path home-sync/Documents/a.txt --download ./a.txt
 ```
 
 Read-only; paths are confined to the snapshot root.

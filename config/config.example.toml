@@ -9,6 +9,15 @@ listen = "127.0.0.1:8787"          # bind localhost only by default
 data_dir = "./staging"             # local working directory for .zpaq files
 state_db = "./run/zpaqr.db"        # local run history (SQLite)
 zpaqfranz_path = "zpaqfranz"       # resolved on PATH or an absolute path
+# lib_dir = "./dist/aarch64-darwin/lib"  # vendored SFTP libcurl (auto-detected)
+
+[ssh]
+# Scope of `zpaqr ssh-sync` (server-relevant files by default; private keys are
+# opt-in). Glob patterns.
+local_dir = "~/.ssh"
+remote_dir = ".ssh"
+include = ["authorized_keys", "config", "known_hosts", "*.pub"]
+# exclude = ["*.key", "*recovery*"]
 
 [[servers]]
 name = "rsync.net"
@@ -31,5 +40,6 @@ exclude = ["**/node_modules/**", "**/.git/**"]
 method = "m5"                       # zpaqfranz compression method
 encrypt = true
 key_ref = "env:ZPAQR_PASSPHRASE"    # env: / file: / keychain: / prompt:
-retention = "30d 12w 12m"           # layer pruning policy (Phase 6)
-schedule = "daily 03:30"
+retention = "7d4w12my"              # version pruning for `zpaqr prune`
+schedule = "daily 03:30"            # for `zpaqr run-due`
+# ephemeral = true                  # remove the remote archive after each run (test jobs)

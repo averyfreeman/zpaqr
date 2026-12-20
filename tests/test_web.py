@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import re
 import threading
 
 import pytest
@@ -68,3 +69,26 @@ def test_not_found(server) -> None:
     status, body = _get(server, "/nope")
     assert status == 404
     assert "Not found" in body
+
+
+def _post(httpd, path: str, body: str) -> int:
+    conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=10)
+    conn.request(
+        "POST", path, body=body, headers={"Content-Type": "application/x-www-form-urlencoded"}
+    )
+    response = conn.getresponse()
+    response.read()
+    status = response.status
+    conn.close()
+    return status
+
+
+def test_post_without_csrf_is_forbidden(server) -> None:
+    assert _post(server, "/backup", "job=docs") == 403
+
+
+def test_post_with_csrf_is_accepted(server) -> None:
+    _, body = _get(server, "/")
+    match = re.search(r'name="csrf" value="([0-9a-f]+)"', body)
+    assert match is not None
+    assert _post(server, "/backup", f"csrf={match.group(1)}&job=docs") == 303

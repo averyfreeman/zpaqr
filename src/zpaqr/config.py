@@ -57,11 +57,25 @@ class JobConfig:
     key_ref: str | None = None
     retention: str | None = None
     schedule: str | None = None
+    # Remove the remote archive right after a run (useful for test jobs).
+    ephemeral: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SshConfig:
+    """Defaults for the `.ssh` sync (see `zpaqr ssh-sync`)."""
+
+    local_dir: str = "~/.ssh"
+    remote_dir: str = ".ssh"
+    # Only server-relevant files by default; private keys are opt-in.
+    include: tuple[str, ...] = ("authorized_keys", "config", "known_hosts", "*.pub")
+    exclude: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Config:
     app: AppConfig = field(default_factory=AppConfig)
+    ssh: SshConfig = field(default_factory=SshConfig)
     servers: dict[str, ServerConfig] = field(default_factory=dict)
     jobs: dict[str, JobConfig] = field(default_factory=dict)
 
@@ -70,6 +84,11 @@ class Config:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Config:
         app = AppConfig(**_pick(data.get("app", {}), AppConfig))
+        ssh = SshConfig(
+            **_pick(
+                data.get("ssh", {}), SshConfig, coerce={"include": tuple, "exclude": tuple}
+            )
+        )
         servers = {
             entry["name"]: ServerConfig(**_pick(entry, ServerConfig))
             for entry in data.get("servers", [])
@@ -80,7 +99,7 @@ class Config:
             )
             for entry in data.get("jobs", [])
         }
-        config = cls(app=app, servers=servers, jobs=jobs)
+        config = cls(app=app, ssh=ssh, servers=servers, jobs=jobs)
         config.validate()
         return config
 

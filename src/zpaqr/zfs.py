@@ -8,10 +8,12 @@ read-only and refuses any path that escapes the snapshot root.
 from __future__ import annotations
 
 import posixpath
+from pathlib import Path
 
 from .config import ServerConfig
 from .errors import TransportError
-from .sshx import RemoteFile, list_remote_dir, run_remote
+from .proc import run
+from .sshx import RemoteFile, list_remote_dir, run_remote, scp_argv
 
 
 def home_dir(server: ServerConfig) -> str:
@@ -47,10 +49,31 @@ def _safe_join(root: str, *parts: str) -> str:
     return candidate
 
 
-def browse(server: ServerConfig, snapshot: str, path: str = "") -> list[RemoteFile]:
-    """List ``path`` inside ``snapshot`` (read-only)."""
+def _snapshot_path(server: ServerConfig, snapshot: str, path: str = "") -> str:
     if "/" in snapshot or snapshot in {"", ".", ".."}:
         raise TransportError(f"invalid snapshot name: {snapshot!r}")
     root = _safe_join(snapshot_root(server), snapshot)
-    target = _safe_join(root, path) if path else root
-    return list_remote_dir(server, target)
+    return _safe_join(root, path) if path else root
+
+
+def browse(server: ServerConfig, snapshot: str, path: str = "") -> list[RemoteFile]:
+    """List ``path`` inside ``snapshot`` (read-only)."""
+    return list_remote_dir(server, _snapshot_path(server, snapshot, path))
+
+
+def download(
+    server: ServerConfig, snapshot: str, path: str, local: str | Path
+) -> Path:
+    """Download a single file from a snapshot (read-only)."""
+    if not path:
+        raise TransportError("a file path inside the snapshot is required")
+    remote = _snapshot_path(server, snapshot, path)
+    destination = Path(local).expanduser()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    result = run(
+        [*scp_argv(server), f"{server.user}@{server.host}:{remote}", str(destination)],
+        check=False,
+    )
+    if not result.ok:
+        raise TransportError(f"snapshot download failed: {result.pretty()}")
+    return destination

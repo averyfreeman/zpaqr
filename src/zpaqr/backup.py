@@ -31,6 +31,7 @@ class BackupResult:
     started: datetime
     finished: datetime
     sources: list[str] = field(default_factory=list)
+    removed: bool = False
 
 
 def archive_path(config: Config, job: JobConfig) -> Path:
@@ -121,6 +122,12 @@ def run_backup(
     if not verified:
         raise ZpaqrError(f"verification failed for {target_file}")
 
+    remote_bytes = transport.size(target_file)
+    removed = False
+    if job.ephemeral:
+        transport.delete(target_file)
+        removed = True
+
     finished = datetime.now(UTC)
     result = BackupResult(
         job=job.name,
@@ -129,12 +136,13 @@ def run_backup(
         remote_file=target_file,
         versions=len(engine.versions(archive, key=key)),
         local_bytes=archive.stat().st_size,
-        remote_bytes=transport.size(target_file),
+        remote_bytes=remote_bytes,
         verified=verified,
         dry_run=False,
         started=started,
         finished=finished,
         sources=[str(source) for source in sources],
+        removed=removed,
     )
     _record(config, result)
     return result

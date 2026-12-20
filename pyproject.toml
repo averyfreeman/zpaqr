@@ -1,6 +1,6 @@
 [project]
 name = "zpaqr"
-version = "0.1.0"
+version = "0.1.1"
 description = "zpaq-based backup software for rsync.net and other non-interactive SSH servers"
 readme = "README.md"
 requires-python = ">=3.11"

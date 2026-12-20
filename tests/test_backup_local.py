@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _config(tmp_path):
+def _config(tmp_path, *, ephemeral: bool = False):
     source = tmp_path / "docs"
     source.mkdir()
     (source / "one.txt").write_text("hello\n", encoding="utf-8")
@@ -43,6 +43,7 @@ def _config(tmp_path):
                     "server": "local",
                     "sources": [str(source)],
                     "method": "m1",
+                    "ephemeral": ephemeral,
                 }
             ],
         }
@@ -66,6 +67,15 @@ def test_dry_run_writes_nothing(tmp_path) -> None:
     assert result.dry_run is True
     assert not (tmp_path / "staging" / "docs.zpaq").exists()
     assert not (tmp_path / "remote").exists()
+
+
+def test_ephemeral_removes_remote_archive(tmp_path) -> None:
+    config, _source = _config(tmp_path, ephemeral=True)
+    remote = tmp_path / "remote"
+    result = run_backup(config, "docs", engine=Zpaqfranz(), transport=LocalTransport(remote))
+    assert result.removed is True
+    assert result.verified is True
+    assert not (remote / "backups" / "docs" / "docs.zpaq").exists()
 
 
 def test_incremental_backup_and_restore(tmp_path) -> None:

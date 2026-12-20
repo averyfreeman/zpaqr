@@ -427,9 +427,8 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
   (1.0T avail, 3% used), target size, and archive sizes; `zpaqr ssh-sync
   rsync.net` produced a correct plan (30 to push, `authorized_keys` flagged as a
   size conflict) without changing anything.
-- **Follow-ups:** scope `.ssh` sync with include/exclude patterns (today it
-  considers every file in the local `.ssh`); surface `quota` when a server
-  reports it.
+- **Follow-ups:** surface `quota` when a server reports it. (Scoping: done —
+  the `[ssh]` config limits the sync to server-relevant files by default.)
 
 ### Phase 4 — Web UI *(done, CSRF pending)*
 - [x] `src/zpaqr/web/`: stdlib `ThreadingHTTPServer` (no third-party framework,
@@ -442,8 +441,8 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
 - [x] Tests: routing/rendering against an in-process server.
 - **Verified:** `zpaqr serve` renders the dashboard and `/stats?job=…` against
   rsync.net.
-- **Follow-ups:** CSRF protection (currently localhost-only), a richer restore
-  browser, and htmx for partial updates instead of full-page refresh.
+- **Follow-ups:** a richer restore browser and htmx for partial updates
+  instead of full-page refresh. (CSRF: done — per-process token on POST.)
 
 ### Phase 5 — ZFS snapshot browser (ZFS-only) *(done, download pending)*
 - [x] `src/zpaqr/zfs.py`: feature-detect `.zfs/snapshot`, list snapshots, browse
@@ -454,8 +453,8 @@ Passphrase resolution order: OS keychain → env var → interactive prompt.
       only for servers marked `zfs = true`, and non-ZFS hosts render a notice.
 - **Verified live:** listed the 7 `daily_2026-12-*` snapshots on user1234 and
   browsed the snapshot root and `home-sync/` inside a snapshot.
-- **Follow-ups:** selective download of a file from a snapshot (scp with the
-  snapshot path); human-friendly snapshot labels.
+- **Follow-ups:** human-friendly snapshot labels. (Selective download: done —
+  `zpaqr zfs <server> --snapshot S --path P --download LOCAL`.)
 
 ### Phase 6 — Scheduling, retention, packaging, docs *(done)*
 - [x] `src/zpaqr/schedule.py`: parse `daily HH:MM` / `weekly D HH:MM` / `hourly`
@@ -507,11 +506,11 @@ Phases 0–6 are implemented and live-verified against rsync.net as of **v0.1.0*
 (the initial complete working prototype). Remaining follow-ups are tracked
 inline in each phase and summarised here:
 
-- web CSRF protection (the UI binds localhost only)
-- shrink `libcrypto` by building libssh2 against mbedTLS
-- `.ssh` include/exclude scoping
-- selective ZFS snapshot download
-- automated removal of test artifacts (the `cleanup` command exists)
+- [x] web CSRF protection (per-process token required on every POST)
+- [ ] shrink `libcrypto` by building libssh2 against mbedTLS
+- [x] `.ssh` include/exclude scoping (`[ssh]` config; private keys opt-in)
+- [x] selective ZFS snapshot download (`zpaqr zfs … --download`)
+- [x] automated removal: `ephemeral` job flag (plus the `cleanup` command)
 
 ## 10. Definition of done (whole project)
 

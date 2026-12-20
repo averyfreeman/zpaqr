@@ -96,8 +96,14 @@ def _build_ops_parsers(sub: argparse._SubParsersAction) -> None:
     ssh_sync = sub.add_parser("ssh-sync", help="plan or apply a .ssh sync with a server")
     ssh_sync.add_argument("server", help="server name from the config")
     ssh_sync.add_argument("--config", default=DEFAULT_CONFIG)
-    ssh_sync.add_argument("--local-dir", default="~/.ssh")
-    ssh_sync.add_argument("--remote-dir", default=".ssh")
+    ssh_sync.add_argument(
+        "--local-dir", default=None, help="local dir (default: config ssh.local_dir)"
+    )
+    ssh_sync.add_argument(
+        "--remote-dir", default=None, help="remote dir (default: config ssh.remote_dir)"
+    )
+    ssh_sync.add_argument("--include", action="append", default=None, help="glob to include")
+    ssh_sync.add_argument("--exclude", action="append", default=None, help="glob to exclude")
     ssh_sync.add_argument("--push", action="store_true", help="push local -> remote")
     ssh_sync.add_argument("--pull", action="store_true", help="pull remote -> local")
     ssh_sync.add_argument("--yes", action="store_true", help="confirm changes")
@@ -189,6 +195,7 @@ def _build_job_parsers(sub: argparse._SubParsersAction) -> None:
     zfs_cmd.add_argument("--config", default=DEFAULT_CONFIG)
     zfs_cmd.add_argument("--snapshot", default=None, help="snapshot name")
     zfs_cmd.add_argument("--path", default="", help="path inside the snapshot")
+    zfs_cmd.add_argument("--download", default=None, help="download a file to this local path")
     zfs_cmd.set_defaults(func=_cmd_zfs)
 
     schedule = sub.add_parser("schedule", help="print a service definition for scheduled runs")
@@ -450,6 +457,10 @@ def _cmd_zfs(args: argparse.Namespace) -> int:
         for name in zfs.snapshots(server):
             print(name)
         return 0
+    if args.download:
+        local = zfs.download(server, args.snapshot, args.path, args.download)
+        print(f"downloaded {args.path} -> {local}")
+        return 0
     for entry in zfs.browse(server, args.snapshot, args.path):
         kind = "d" if entry.mode.startswith("d") else "-"
         print(f"{kind} {entry.size:>12}  {entry.name}")
@@ -511,7 +522,11 @@ def _cmd_ssh_sync(args: argparse.Namespace) -> int:
         return 2
     config = Config.load(args.config)
     server = config.server(args.server)
-    plan = plan_ssh_sync(server, args.local_dir, args.remote_dir)
+    local_dir = args.local_dir or config.ssh.local_dir
+    remote_dir = args.remote_dir or config.ssh.remote_dir
+    include = tuple(args.include) if args.include else config.ssh.include
+    exclude = tuple(args.exclude) if args.exclude else config.ssh.exclude
+    plan = plan_ssh_sync(server, local_dir, remote_dir, include=include, exclude=exclude)
     print(f".ssh sync plan for {server.name} ({plan.local_dir} <-> {plan.remote_dir})")
     print(f"  in sync: {len(plan.same)}")
     print(f"  to push: {plan.push}")
@@ -527,13 +542,13 @@ def _cmd_ssh_sync(args: argparse.Namespace) -> int:
     if args.push:
         names = plan.push + plan.conflict
         if names:
-            print(f"pushed: {push_ssh_files(server, args.local_dir, args.remote_dir, names)}")
+            print(f"pushed: {push_ssh_files(server, local_dir, remote_dir, names)}")
         else:
             print("nothing to push")
     else:
         names = plan.pull + plan.conflict
         if names:
-            print(f"pulled: {pull_ssh_files(server, args.local_dir, args.remote_dir, names)}")
+            print(f"pulled: {pull_ssh_files(server, local_dir, remote_dir, names)}")
         else:
             print("nothing to pull")
     return 0

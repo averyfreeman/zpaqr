@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 from zpaqr.config import ServerConfig
-from zpaqr.sshx import RemoteFile, parse_df, parse_du, parse_ls_la, plan_ssh_sync
+from zpaqr.sshx import (
+    RemoteFile,
+    filter_files,
+    parse_df,
+    parse_du,
+    parse_ls_la,
+    plan_ssh_sync,
+)
 
 
 def test_parse_df() -> None:
@@ -36,6 +43,22 @@ def test_parse_ls_la() -> None:
     assert [f.name for f in files] == ["authorized_keys", "id_ed25519.pub"]
     assert files[0].size == 423
     assert files[0].mode == "-rw-------"
+
+
+def test_filter_files_include_and_exclude() -> None:
+    names = ["authorized_keys", "config", "id_ed25519", "id_ed25519.pub", "recovery.txt"]
+    kept = filter_files(names, ("authorized_keys", "config", "*.pub"), ("recovery*",))
+    assert kept == ["authorized_keys", "config", "id_ed25519.pub"]
+    assert filter_files(names) == names  # no filters -> everything
+
+
+def test_plan_ssh_sync_scoped(tmp_path, monkeypatch) -> None:
+    (tmp_path / "authorized_keys").write_text("k", encoding="utf-8")
+    (tmp_path / "id_rsa").write_text("secret", encoding="utf-8")
+    server = ServerConfig(name="s", host="h", user="u")
+    monkeypatch.setattr("zpaqr.sshx.list_remote_dir", lambda s, d: [])
+    plan = plan_ssh_sync(server, tmp_path, ".ssh", include=("authorized_keys",), exclude=())
+    assert plan.push == ["authorized_keys"]  # id_rsa is out of scope
 
 
 def test_plan_ssh_sync(tmp_path, monkeypatch) -> None:

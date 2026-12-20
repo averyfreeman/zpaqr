@@ -45,6 +45,21 @@ resolution scheme.
 | `key_ref` | when encrypted | secret ref for the archive key. |
 | `retention` | no | spec for `zpaqr prune` (e.g. `7d4w12my`). |
 | `schedule` | no | for `zpaqr run-due` (see below). |
+| `ephemeral` | no (`false`) | remove the remote archive right after a run (test jobs). |
+
+## `[ssh]`
+
+Defaults for `zpaqr ssh-sync`. Globs use shell-style matching.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `local_dir` | `~/.ssh` | local source directory. |
+| `remote_dir` | `.ssh` | remote target directory. |
+| `include` | `["authorized_keys", "config", "known_hosts", "*.pub"]` | only these files are considered. |
+| `exclude` | `[]` | drop these (applied after `include`). |
+
+Private keys are **out of scope by default**; add `"id_*"` to `include` to sync
+them.
 
 ## Secret references
 
@@ -54,6 +69,16 @@ resolution scheme.
 | `file:PATH` | `file:~/.secrets/zpaqr` | file contents (trailing newline stripped). |
 | `keychain:NAME` | `keychain:zpaqr` | macOS keychain (`security -w`). |
 | `prompt:LABEL` | `prompt:passphrase` | interactive prompt (never stored). |
+
+## `[ssh]` example
+
+```toml
+[ssh]
+local_dir = "~/.ssh"
+remote_dir = ".ssh"
+include = ["authorized_keys", "config", "known_hosts", "*.pub"]
+exclude = ["*recovery*"]
+```
 
 ## Schedules
 
