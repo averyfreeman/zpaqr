@@ -65,6 +65,12 @@ def test_api_status(server) -> None:
     assert body.strip() == "{}"
 
 
+def test_dashboard_uses_fetch_poll_not_meta_refresh(server) -> None:
+    _, body = _get(server, "/")
+    assert "http-equiv=\"refresh\"" not in body
+    assert "fetch('/api/status'" in body
+
+
 def test_not_found(server) -> None:
     status, body = _get(server, "/nope")
     assert status == 404
@@ -81,6 +87,17 @@ def _post(httpd, path: str, body: str) -> int:
     status = response.status
     conn.close()
     return status
+
+
+def test_job_page_has_restore_form(server) -> None:
+    status, body = _get(server, "/job?name=docs")
+    assert status == 200
+    assert 'action="/restore"' in body
+    assert 'name="csrf"' in body
+
+
+def test_restore_without_csrf_is_forbidden(server) -> None:
+    assert _post(server, "/restore", "job=docs&dest=/tmp/x") == 403
 
 
 def test_post_without_csrf_is_forbidden(server) -> None:

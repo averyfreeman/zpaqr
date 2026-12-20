@@ -51,10 +51,36 @@ def layout(title: str, body: str, *, refresh: int = 0) -> str:
 </html>"""
 
 
+_POLL_SCRIPT = """<script>
+(function () {
+  let wasRunning = window.__zpaqrRunning || false;
+  async function poll() {
+    try {
+      const res = await fetch('/api/status', {cache: 'no-store'});
+      const data = await res.json();
+      let running = false;
+      for (const [job, info] of Object.entries(data)) {
+        const row = document.querySelector('tr[data-job="' + job + '"]');
+        if (!row) continue;
+        const badge = row.querySelector('[data-role="state"]');
+        badge.textContent = info.state;
+        badge.className = 'badge ' + info.state;
+        row.querySelector('[data-role="detail"]').textContent = info.message || '';
+        if (info.state === 'running') running = true;
+      }
+      if (wasRunning && !running) { location.reload(); return; }
+      wasRunning = running;
+    } catch (e) { /* ignore */ }
+    setTimeout(poll, 2000);
+  }
+  poll();
+})();
+</script>"""
+
+
 def _status_badge(status: RunStatus | None) -> str:
-    if status is None:
-        return '<span class="badge idle">idle</span>'
-    return f'<span class="badge {_e(status.state)}">{_e(status.state)}</span>'
+    state = status.state if status is not None else "idle"
+    return f'<span class="badge {_e(state)}" data-role="state">{_e(state)}</span>'
 
 
 def dashboard(
@@ -72,9 +98,10 @@ def dashboard(
         elif status is not None and status.message:
             detail = status.message
         rows.append(
-            f"<tr><td>{_e(name)}</td><td>{_e(job.server)}</td>"
+            f'<tr data-job="{_e(name)}"><td>{_e(name)}</td><td>{_e(job.server)}</td>'
             f"<td>{_e(', '.join(job.sources))}</td>"
-            f"<td>{_status_badge(status)}</td><td>{_e(detail)}</td>"
+            f"<td>{_status_badge(status)}</td>"
+            f'<td data-role="detail">{_e(detail)}</td>'
             f'<td><form method="post" action="/backup">'
             f'<input type="hidden" name="csrf" value="{_e(csrf)}">'
             f'<input type="hidden" name="job" value="{_e(name)}">'
@@ -110,12 +137,23 @@ def dashboard(
             link += f' <a href="/zfs?server={_e(name)}">zfs</a>'
         server_links.append(link)
     servers = ", ".join(server_links)
-    body = f"<h2>Jobs</h2>{jobs_table}{history_table}<p class='muted'>servers: {servers}</p>"
-    refresh = 3 if any(s.state == "running" for s in statuses.values()) else 0
-    return layout("Dashboard", body, refresh=refresh)
+    running = "true" if any(s.state == "running" for s in statuses.values()) else "false"
+    body = (
+        f"<h2>Jobs</h2>{jobs_table}{history_table}"
+        f"<p class='muted'>servers: {servers}</p>"
+        f"<script>window.__zpaqrRunning={running};</script>{_POLL_SCRIPT}"
+    )
+    return layout("Dashboard", body)
 
 
-def job_page(name: str, versions: Sequence[Version], files: Sequence[ArchiveEntry]) -> str:
+def job_page(
+    name: str,
+    versions: Sequence[Version],
+    files: Sequence[ArchiveEntry],
+    *,
+    csrf: str = "",
+    note: str = "",
+) -> str:
     version_rows = "".join(
         f"<tr><td>{v.number}</td><td>{v.timestamp:%Y-%m-%d %H:%M:%S}</td>"
         f"<td>{v.added}</td><td>{v.removed}</td><td>{_human(v.bytes_added)}</td></tr>"
@@ -126,8 +164,26 @@ def job_page(name: str, versions: Sequence[Version], files: Sequence[ArchiveEntr
         f"<td>{_e(e.flag)}</td><td>{_e(e.name)}</td></tr>"
         for e in files
     )
+    options = "".join(
+        f'<option value="{v.number}">{v.number} ({v.timestamp:%Y-%m-%d %H:%M:%S})</option>'
+        for v in versions
+    )
+    restore_form = (
+        "<h3>Restore</h3>"
+        '<form method="post" action="/restore">'
+        f'<input type="hidden" name="csrf" value="{_e(csrf)}">'
+        f'<input type="hidden" name="job" value="{_e(name)}">'
+        '<label>version <select name="until">'
+        f'<option value="">latest</option>{options}</select></label> '
+        '<label>path <input name="path" placeholder="optional path inside the archive"></label> '
+        '<label>dest <input name="dest" placeholder="/path/to/restore" size="28">'
+        "</label> "
+        '<button type="submit">Restore</button>'
+        "</form>"
+    )
+    note_html = f"<p class='muted'>{_e(note)}</p>" if note else ""
     body = (
-        f"<h2>Job: {_e(name)}</h2>"
+        f"<h2>Job: {_e(name)}</h2>{note_html}"
         "<h3>Versions</h3>"
         "<table><thead><tr><th>ver</th><th>timestamp</th><th>added</th>"
         "<th>removed</th><th>bytes</th></tr></thead>"
@@ -135,6 +191,7 @@ def job_page(name: str, versions: Sequence[Version], files: Sequence[ArchiveEntr
         "<h3>Files (latest version)</h3>"
         "<table><thead><tr><th></th><th>size</th><th>flag</th><th>name</th></tr></thead>"
         f"<tbody>{file_rows or '<tr><td colspan=4>none</td></tr>'}</tbody></table>"
+        f"{restore_form}"
         '<p><a href="/">back</a></p>'
     )
     return layout(f"Job {name}", body)

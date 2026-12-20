@@ -66,7 +66,10 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/zfs":
                 self._zfs(query)
             elif parsed.path == "/api/status":
-                payload = {name: status.state for name, status in self.runner.statuses().items()}
+                payload = {
+                    name: {"state": status.state, "message": status.message}
+                    for name, status in self.runner.statuses().items()
+                }
                 self._send(json.dumps(payload), content_type="application/json")
             elif parsed.path == "/static/style.css":
                 css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
@@ -98,12 +101,18 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/restore":
                 job = (form.get("job") or [""])[0]
                 dest = (form.get("dest") or [""])[0]
+                until = (form.get("until") or [""])[0]
+                path = (form.get("path") or [""])[0]
                 if not dest:
                     raise ZpaqrError("a destination directory is required")
                 engine = build_engine(self.config)
                 server = self.config.server(self.config.job(job).server)
                 transport = build_transport(self.config, server, engine)
-                restore(self.config, job, dest, engine=engine, transport=transport)
+                restore(
+                    self.config, job, dest, engine=engine, transport=transport,
+                    until=int(until) if until else None,
+                    paths=[path] if path else None,
+                )
                 self._send(templates.message_page("Restore", f"restored {job} to {dest}"))
             else:
                 self._send(templates.message_page("Not found", parsed.path), status=404)
@@ -142,9 +151,13 @@ class Handler(BaseHTTPRequestHandler):
         server = self.config.server(job.server)
         engine = build_engine(self.config)
         transport = build_transport(self.config, server, engine)
-        versions = list_versions(self.config, name, engine=engine, transport=transport)
-        files = list_files(self.config, name, engine=engine, transport=transport)
-        self._send(templates.job_page(name, versions, files))
+        note = ""
+        try:
+            versions = list_versions(self.config, name, engine=engine, transport=transport)
+            files = list_files(self.config, name, engine=engine, transport=transport)
+        except ZpaqrError as exc:
+            versions, files, note = [], [], f"no archive yet: {exc}"
+        self._send(templates.job_page(name, versions, files, csrf=self.csrf_token, note=note))
 
     def _ssh(self, query: dict[str, list[str]]) -> None:
         name = (query.get("server") or [""])[0]

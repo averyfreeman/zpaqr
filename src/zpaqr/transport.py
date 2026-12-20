@@ -295,9 +295,12 @@ def make_transport(
     """Build the transport named by ``server.transport``."""
     kind = (server.transport or "sftp").lower()
     if kind == "local":
-        if local_root is None:
+        # Fall back to the server's remote_root as the local base directory so a
+        # `transport = "local"` server works straight from the config.
+        root = local_root if local_root is not None else server.remote_root
+        if not root:
             raise TransportError("local transport requires a local_root")
-        return LocalTransport(local_root)
+        return LocalTransport(root)
     if kind == "rsync":
         return RsyncTransport(server)
     if kind == "sftp":
