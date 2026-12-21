@@ -324,6 +324,8 @@ def _cmake_args(target: Target, source: Path, install: Path, ssh2_dir: Path) -> 
         "-DCURL_DISABLE_LDAP=ON",
         "-DCURL_DISABLE_LDAPS=ON",
         f"-DCMAKE_INSTALL_PREFIX={install}",
+        # Force `lib` even on lib64 distros (RHEL/Fedora/CentOS/Oracle).
+        "-DCMAKE_INSTALL_LIBDIR=lib",
         f"-DCMAKE_INSTALL_RPATH={rpath}",
         "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
         f"-DLIBSSH2_INCLUDE_DIR={ssh2_dir / 'include'}",
@@ -357,11 +359,12 @@ def build_libcurl(target: Target, source: Path, ssh2_dir: Path, work: Path) -> P
     run(["cmake", "--install", str(build_dir)])
 
     pattern = "libcurl.*.dylib" if target.darwin else "libcurl.so.*"
-    for candidate in sorted((install / "lib").glob(pattern)):
-        if candidate.is_file() and not candidate.name.endswith(".a"):
-            log(f"built libcurl: {candidate.name}")
-            return candidate
-    raise SystemExit(f"libcurl not found under {install / 'lib'}")
+    for libdir in (install / "lib", install / "lib64"):
+        for candidate in sorted(libdir.glob(pattern)):
+            if candidate.is_file() and not candidate.name.endswith(".a"):
+                log(f"built libcurl: {candidate.name}")
+                return candidate
+    raise SystemExit(f"libcurl not found under {install}")
 
 
 def install_libcurl(built: Path, lib_dir: Path, target: Target) -> Path:
